@@ -622,6 +622,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
+    // The inner display is landscape while the phone is held upright, so a
+    // portrait sensor reading is not a request to rotate. The free mask
+    // turns the open window when the user actually rotates it.
+    if (!isFullScreen && DeviceUtils.isTablet) return;
     if (checkIsAutoRotate &&
         param.isAutoRotate != true &&
         (!isFullScreen ||
@@ -1478,9 +1482,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// Ignores device-orientation events until this instant.
   ///
-  /// Set while an unfold is applying the portrait lock, so a landscape
-  /// sensor event cannot call [landscapeLeftMode] and rotate the inner
-  /// display.
+  /// Covers the unfold, including the moment the mask later widens.
   static DateTime? _suppressSensorOrientationUntil;
 
   /// An unfold that arrived during fullscreen and has not been applied yet.
@@ -1489,14 +1491,39 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// breakpoint change. Exiting fullscreen later has to keep that fact.
   static bool _pendingEnteringTablet = false;
 
+  /// Widens the unfold's landscape mask once the display change has settled.
+  static Timer? _unfoldOrientationUnlock;
+
+  static void _cancelUnfoldOrientationUnlock() {
+    _unfoldOrientationUnlock?.cancel();
+    _unfoldOrientationUnlock = null;
+  }
+
+  /// Lets the open inner display rotate after the book fold has landed.
+  ///
+  /// Widening the mask during the unfold asks UIKit to pick an orientation,
+  /// and on a later unfold that pick is 90 degrees off. Waiting until the
+  /// landscape window is up keeps the book fold, then restores portrait.
+  static void _scheduleUnfoldOrientationUnlock() {
+    _cancelUnfoldOrientationUnlock();
+    _suppressSensorOrientationUntil = DateTime.now().add(
+      const Duration(milliseconds: 1000),
+    );
+    _unfoldOrientationUnlock = Timer(const Duration(milliseconds: 900), () {
+      _unfoldOrientationUnlock = null;
+      if (DeviceUtils.size.shortestSide < kTabletShortestSide) return;
+      fullMode();
+    });
+  }
+
   /// Applies portrait lock or free rotation from the current window.
   ///
   /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
-  /// Entering the tablet-sized inner display stays portrait as well: opening
-  /// every orientation during that display change makes iOS rotate it 90
-  /// degrees on the second unfold. A tablet window that is already landscape
-  /// keeps the free mask. Exiting fullscreen calls this while [isFullScreen]
-  /// is still true. [wasTablet] is the observer's previous breakpoint.
+  /// Unfolding asks for landscape only, because the cover opens into a
+  /// wider-than-tall inner display. An already-open tablet keeps every
+  /// orientation, so it can be turned to portrait. Exiting fullscreen calls
+  /// this while [isFullScreen] is still true. [wasTablet] is the observer's
+  /// previous breakpoint.
   static Future<void>? syncWindowOrientations({
     bool allowDuringFullScreen = false,
     bool? wasTablet,
@@ -1527,17 +1554,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       horizontalScreen: Pref.horizontalScreen,
       isTablet: tablet,
       enteringTablet: enteringTablet,
+      width: size.width,
+      height: size.height,
     );
     if (lock == WindowOrientationLock.portrait) {
-      if (unfoldNeedsPortraitCorrection(
-        enteringTablet: enteringTablet,
-        width: size.width,
-        height: size.height,
-      )) {
-        return forcePortraitUp();
-      }
+      _cancelUnfoldOrientationUnlock();
       return portraitUpMode();
     }
+    if (lock == WindowOrientationLock.landscape) {
+      _scheduleUnfoldOrientationUnlock();
+      return landscapeMode();
+    }
+    _cancelUnfoldOrientationUnlock();
     return fullMode();
   }
 

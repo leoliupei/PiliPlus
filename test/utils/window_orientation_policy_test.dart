@@ -76,41 +76,52 @@ void main() {
     );
   });
 
-  test('unfolding keeps portrait even when the new size is landscape', () {
+  test('the first and second unfold from the portrait cover request landscape', () {
+    for (var unfold = 1; unfold <= 2; unfold++) {
+      expect(
+        windowOrientationLock(
+          horizontalScreen: true,
+          isTablet: true,
+          enteringTablet: true,
+          width: 951,
+          height: 669,
+        ),
+        WindowOrientationLock.landscape,
+        reason: 'unfold $unfold',
+      );
+    }
     expect(
       windowOrientationLock(
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: true,
+        width: 669,
+        height: 951,
       ),
-      WindowOrientationLock.portrait,
-    );
-    expect(
-      unfoldNeedsPortraitCorrection(
-        enteringTablet: true,
-        width: 951,
-        height: 669,
-      ),
-      isTrue,
+      WindowOrientationLock.landscape,
     );
   });
 
-  test('a tablet that is already open keeps the free mask', () {
+  test('an open inner display can be turned to portrait', () {
     expect(
       windowOrientationLock(
         horizontalScreen: true,
         isTablet: true,
-        enteringTablet: false,
-      ),
-      WindowOrientationLock.free,
-    );
-    expect(
-      unfoldNeedsPortraitCorrection(
         enteringTablet: false,
         width: 669,
         height: 951,
       ),
-      isFalse,
+      WindowOrientationLock.free,
+    );
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: false,
+        width: 951,
+        height: 669,
+      ),
+      WindowOrientationLock.free,
     );
   });
 
@@ -120,6 +131,8 @@ void main() {
         horizontalScreen: false,
         isTablet: false,
         enteringTablet: false,
+        width: 466,
+        height: 678,
       ),
       WindowOrientationLock.portrait,
     );
@@ -131,6 +144,8 @@ void main() {
         horizontalScreen: true,
         isTablet: false,
         enteringTablet: false,
+        width: 466,
+        height: 678,
       ),
       WindowOrientationLock.free,
     );

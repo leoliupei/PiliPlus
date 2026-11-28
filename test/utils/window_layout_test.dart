@@ -76,75 +76,47 @@ void main() {
     );
   });
 
-  test('outer Duo content stays two columns and inner content uses four', () {
+  test('Duo columns follow the display and its orientation', () {
     const cardWidth = 240.0;
     const spacing = 8.0;
-    expect(
-      gridColumnCount(
-        crossAxisExtent: 442,
-        maxCrossAxisExtent: cardWidth,
+    int columns(double width, double height, {double? maxExtent}) {
+      return gridColumnCount(
+        crossAxisExtent: width,
+        maxCrossAxisExtent: maxExtent ?? cardWidth,
         crossAxisSpacing: spacing,
-      ),
-      2,
+        windowWidth: width,
+        windowHeight: height,
+      );
+    }
+
+    expect(columns(466, 678), 2);
+    expect(columns(678, 466), 3);
+    expect(columns(951, 669), 4);
+    expect(columns(669, 951), 3);
+    expect(
+      duoDisplay(width: 466, height: 678),
+      DuoDisplay.outer,
     );
     expect(
-      gridColumnCount(
-        crossAxisExtent: kIphoneDuoOuterShortestSide,
-        maxCrossAxisExtent: cardWidth,
-        crossAxisSpacing: spacing,
-      ),
-      2,
+      duoDisplay(width: 951, height: 669),
+      DuoDisplay.inner,
     );
+    // A side rail can shrink the grid below the window. The inner landscape
+    // window still uses four columns.
     expect(
       gridColumnCount(
-        crossAxisExtent: 645,
+        crossAxisExtent: 700,
         maxCrossAxisExtent: cardWidth,
         crossAxisSpacing: spacing,
+        windowWidth: 951,
+        windowHeight: 669,
       ),
       4,
     );
-    expect(
-      gridColumnCount(
-        crossAxisExtent: kIphoneDuoInnerShortestSide,
-        maxCrossAxisExtent: cardWidth,
-        crossAxisSpacing: spacing,
-      ),
-      4,
-    );
-    expect(
-      gridColumnCount(
-        crossAxisExtent: 390,
-        maxCrossAxisExtent: cardWidth,
-        crossAxisSpacing: spacing,
-      ),
-      2,
-    );
-    // iPad mini portrait is outside the inner-display band.
-    expect(
-      gridColumnCount(
-        crossAxisExtent: 744,
-        maxCrossAxisExtent: cardWidth,
-        crossAxisSpacing: spacing,
-      ),
-      3,
-    );
-    expect(
-      gridColumnCount(
-        crossAxisExtent: 834,
-        maxCrossAxisExtent: cardWidth,
-        crossAxisSpacing: spacing,
-      ),
-      4,
-    );
-    // Wide cards that are already two columns on the inner display stay two.
-    expect(
-      gridColumnCount(
-        crossAxisExtent: 645,
-        maxCrossAxisExtent: cardWidth * 2,
-        crossAxisSpacing: spacing,
-      ),
-      2,
-    );
+    expect(columns(390, 844), 2);
+    expect(columns(744, 1133), 3);
+    expect(columns(1024, 768), 5);
+    expect(columns(951, 669, maxExtent: cardWidth * 2), 2);
   });
 
   test('the pad breakpoint is inclusive', () {

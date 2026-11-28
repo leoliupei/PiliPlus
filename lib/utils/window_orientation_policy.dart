@@ -2,43 +2,40 @@ import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 
 /// How the current window should lock orientation.
 enum WindowOrientationLock {
-  /// Portrait only. Used for the phone cover and while an unfold is in flight.
+  /// Portrait only. The phone cover, unless「横屏适配」is on.
   portrait,
 
-  /// Portrait and both landscapes. Used for a phone that opted into rotation,
-  /// and for a tablet window that is already landscape.
+  /// Both landscapes and not portrait. The unfold from the portrait cover.
+  ///
+  /// Opening the cover roughly doubles the width (466×678 → 951×669), so the
+  /// inner display is landscape while the phone is still held upright.
+  /// Asking for every orientation at that moment lets UIKit pick portrait on
+  /// a later unfold, which is a 90 degree turn. A landscape mask cannot.
+  landscape,
+
+  /// Portrait and both landscapes. An already-open tablet, so the inner
+  /// display can be turned to portrait, and a phone that opted into rotation.
   free,
 }
 
 /// Picks the orientation mask for this window.
 ///
-/// Unfolding into the tablet-sized inner display must stay portrait for this
-/// call. On iOS 16 and later, switching the mask to every orientation asks
-/// UIKit to pick a new geometry. During the second unfold that pick is
-/// landscape, which rotates the inner display 90 degrees. A tablet window
-/// that is already open keeps the free mask, so an iPad can still rotate and
-/// leaving fullscreen still restores the window mask.
+/// [enteringTablet] is the unfold itself. The first and the second unfold
+/// use the same rule. [width] and [height] are the window after that change.
+/// An already-landscape inner window stays on the landscape mask for this
+/// call. An unfold that came back portrait is sent to landscape as well.
 WindowOrientationLock windowOrientationLock({
   required bool horizontalScreen,
   required bool isTablet,
   required bool enteringTablet,
-}) {
-  if (!horizontalScreen) return WindowOrientationLock.portrait;
-  if (isTablet && enteringTablet) return WindowOrientationLock.portrait;
-  return WindowOrientationLock.free;
-}
-
-/// The inner display arrived landscape during an unfold.
-///
-/// Portrait may already be the mask, so setting it again does not ask UIKit
-/// to correct the geometry. The caller has to change the mask and set
-/// portrait again.
-bool unfoldNeedsPortraitCorrection({
-  required bool enteringTablet,
   required double width,
   required double height,
 }) {
-  return enteringTablet && width > height;
+  if (enteringTablet) {
+    return WindowOrientationLock.landscape;
+  }
+  if (!isTablet && !horizontalScreen) return WindowOrientationLock.portrait;
+  return WindowOrientationLock.free;
 }
 
 /// Whether a window-size orientation update has to wait.

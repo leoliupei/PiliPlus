@@ -37,14 +37,12 @@ Future<void>? portraitUpMode() {
   return _setPreferredOrientations(const [.portraitUp]);
 }
 
-/// Asks UIKit for portrait even when portrait is already the mask.
+/// Both landscapes, without portrait.
 ///
-/// [FlutterViewController performOrientationUpdate:] skips the geometry
-/// request when the mask does not change. An unfold that has already
-/// rotated the inner display needs a different mask first, then portrait.
-Future<void> forcePortraitUp() async {
-  await _setPreferredOrientations(const [.portraitUp, .portraitDown]);
-  await portraitUpMode();
+/// Used while the cover is unfolding. The book fold is landscape; a mask
+/// that also contains portrait lets UIKit pick portrait on a later unfold.
+Future<void>? landscapeMode() {
+  return _setPreferredOrientations(const [.landscapeLeft, .landscapeRight]);
 }
 
 Future<void>? portraitDownMode() {
