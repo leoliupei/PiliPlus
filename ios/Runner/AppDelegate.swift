@@ -39,6 +39,10 @@ final class DuoOrientation: NSObject, FlutterPlugin {
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if call.method == "occlusionInsets" {
+      result(Self.occlusionRects())
+      return
+    }
     let mask: UIInterfaceOrientationMask
     switch call.method {
     case "landscape":
@@ -68,4 +72,56 @@ final class DuoOrientation: NSObject, FlutterPlugin {
     }
     result(nil)
   }
+
+  /// Status-bar frame and active occlusion regions, in root-view points.
+  ///
+  /// Each item is `[x, y, width, height]`. The safe area often misses the Duo
+  /// status island, which sits on the camera edge and covers the player title
+  /// and the related-video column. The hinge is a division region and is not
+  /// included.
+  private static func occlusionRects() -> [[NSNumber]] {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    guard let scene,
+      let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first,
+      let view = window.rootViewController?.view
+    else {
+      return []
+    }
+
+    var rects: [[NSNumber]] = []
+    func append(_ rect: CGRect) {
+      guard rect.width > 0, rect.height > 0 else { return }
+      rects.append([
+        NSNumber(value: Double(rect.origin.x)),
+        NSNumber(value: Double(rect.origin.y)),
+        NSNumber(value: Double(rect.size.width)),
+        NSNumber(value: Double(rect.size.height)),
+      ])
+    }
+
+    if let bar = scene.statusBarManager, !bar.isStatusBarHidden {
+      let inWindow = window.convert(bar.statusBarFrame, from: nil)
+      append(view.convert(inWindow, from: window))
+    }
+    if #available(iOS 27.1, *) {
+      for region in view.reservedRegions(kind: .occlusion) {
+        append(region.frame)
+      }
+    }
+
+    let line = String(
+      format: "PiliPlus occlusion safe=%@ bounds=%@ rects=%@",
+      NSCoder.string(for: view.safeAreaInsets),
+      NSCoder.string(for: view.bounds),
+      rects.description
+    )
+    if line != lastOcclusionLog {
+      lastOcclusionLog = line
+      NSLog("%@", line)
+    }
+    return rects
+  }
+
+  private static var lastOcclusionLog = ""
 }

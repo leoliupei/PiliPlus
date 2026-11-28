@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 
@@ -57,6 +58,8 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/duo_occlusion.dart';
+import 'package:PiliPlus/utils/occlusion_insets.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -452,14 +455,46 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
   }
 
+  int _occlusionGen = 0;
+
+  void _syncPadding() {
+    if (videoDetailController.removeSafeArea) {
+      padding = .zero;
+      return;
+    }
+    padding = mergeViewPadding(
+      MediaQuery.viewPaddingOf(context),
+      DuoOcclusion.current,
+    );
+  }
+
+  /// Reads the status island again after a fold, unfold, or rotation.
+  void _refreshOcclusion() {
+    if (!mounted || videoDetailController.removeSafeArea) return;
+    final size = MediaQuery.sizeOf(context);
+    final gen = ++_occlusionGen;
+    unawaited(() async {
+      final occlusion = await DuoOcclusion.refresh(size);
+      if (!mounted || gen != _occlusionGen) return;
+      final merged = mergeViewPadding(
+        MediaQuery.viewPaddingOf(context),
+        occlusion,
+      );
+      if (merged == padding) return;
+      setState(() => padding = merged);
+    }());
+  }
+
+  @override
+  void didChangeMetrics() {
+    _refreshOcclusion();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (videoDetailController.removeSafeArea) {
-      padding = .zero;
-    } else {
-      padding = MediaQuery.viewPaddingOf(context);
-    }
+    _syncPadding();
+    _refreshOcclusion();
 
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
@@ -495,6 +530,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     return Obx(
       () {
         final isFullScreen = this.isFullScreen;
+        final side = isFullScreen
+            ? EdgeInsets.zero
+            : EdgeInsets.only(left: padding.left, right: padding.right);
+        final innerWidth = max(0.0, maxWidth - side.horizontal);
         return SimpleScaffold(
           appBar: removeAppBar(isFullScreen)
               ? null
@@ -572,38 +611,54 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   maxExtent: height,
                   minVideoHeight: videoDetailController.minVideoHeight,
                   onScrollRatioChanged: videoDetailController.scrollRatio.call,
-                  child: Stack(
-                    clipBehavior: .none,
-                    children: [
-                      SizedBox(
-                        width: maxWidth,
-                        height: height,
-                        child: videoPlayer(width: maxWidth, height: height),
+                  child: SizedBox(
+                    width: maxWidth,
+                    height: height,
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: Padding(
+                        padding: side,
+                        child: SizedBox(
+                          width: innerWidth,
+                          height: height,
+                          child: Stack(
+                            clipBehavior: .none,
+                            children: [
+                              videoPlayer(
+                                width: innerWidth,
+                                height: height,
+                              ),
+                              _buildHeaderOverlay(),
+                            ],
+                          ),
+                        ),
                       ),
-                      _buildHeaderOverlay(),
-                    ],
+                    ),
                   ),
                 ),
               ];
             },
             body: MiniScaffold(
               key: videoDetailController.childKey,
-              body: Column(
-                children: [
-                  buildTabBar(onTap: videoDetailController.animToTop),
-                  Expanded(
-                    child: tabBarView(
-                      hitTestBehavior: .translucent,
-                      controller: videoDetailController.tabCtr,
-                      children: [
-                        videoIntro(isHorizontal: false, needCtr: false),
-                        if (videoDetailController.showReply)
-                          videoReplyPanel(isNested: true),
-                        if (_shouldShowSeasonPanel) seasonPanel,
-                      ],
+              body: Padding(
+                padding: side,
+                child: Column(
+                  children: [
+                    buildTabBar(onTap: videoDetailController.animToTop),
+                    Expanded(
+                      child: tabBarView(
+                        hitTestBehavior: .translucent,
+                        controller: videoDetailController.tabCtr,
+                        children: [
+                          videoIntro(isHorizontal: false, needCtr: false),
+                          if (videoDetailController.showReply)
+                            videoReplyPanel(isNested: true),
+                          if (_shouldShowSeasonPanel) seasonPanel,
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
