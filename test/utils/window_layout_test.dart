@@ -76,6 +76,77 @@ void main() {
     );
   });
 
+  test('outer Duo content stays two columns and inner content uses four', () {
+    const cardWidth = 240.0;
+    const spacing = 8.0;
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 442,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      2,
+    );
+    expect(
+      gridColumnCount(
+        crossAxisExtent: kIphoneDuoOuterShortestSide,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      2,
+    );
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 645,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      4,
+    );
+    expect(
+      gridColumnCount(
+        crossAxisExtent: kIphoneDuoInnerShortestSide,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      4,
+    );
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 390,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      2,
+    );
+    // iPad mini portrait is outside the inner-display band.
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 744,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      3,
+    );
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 834,
+        maxCrossAxisExtent: cardWidth,
+        crossAxisSpacing: spacing,
+      ),
+      4,
+    );
+    // Wide cards that are already two columns on the inner display stay two.
+    expect(
+      gridColumnCount(
+        crossAxisExtent: 645,
+        maxCrossAxisExtent: cardWidth * 2,
+        crossAxisSpacing: spacing,
+      ),
+      2,
+    );
+  });
+
   test('the pad breakpoint is inclusive', () {
     expect(
       useHorizontalLayout(

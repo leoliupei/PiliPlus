@@ -37,6 +37,16 @@ Future<void>? portraitUpMode() {
   return _setPreferredOrientations(const [.portraitUp]);
 }
 
+/// Asks UIKit for portrait even when portrait is already the mask.
+///
+/// [FlutterViewController performOrientationUpdate:] skips the geometry
+/// request when the mask does not change. An unfold that has already
+/// rotated the inner display needs a different mask first, then portrait.
+Future<void> forcePortraitUp() async {
+  await _setPreferredOrientations(const [.portraitUp, .portraitDown]);
+  await portraitUpMode();
+}
+
 Future<void>? portraitDownMode() {
   return _setPreferredOrientations(const [.portraitDown]);
 }

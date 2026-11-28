@@ -50,6 +50,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:PiliPlus/utils/window_orientation_policy.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
@@ -613,6 +614,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _orientation = param.orientation;
     if (Platform.isIOS && !visible) return;
     if (controlsLock.value) return;
+    final suppressUntil = _suppressSensorOrientationUntil;
+    if (!this.isFullScreen.value &&
+        suppressUntil != null &&
+        DateTime.now().isBefore(suppressUntil)) {
+      return;
+    }
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
     if (checkIsAutoRotate &&
@@ -1469,16 +1476,42 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// [changeOrientation].
   bool _windowOrientationDeferred = false;
 
+  /// Ignores device-orientation events until this instant.
+  ///
+  /// Set while an unfold is applying the portrait lock, so a landscape
+  /// sensor event cannot call [landscapeLeftMode] and rotate the inner
+  /// display.
+  static DateTime? _suppressSensorOrientationUntil;
+
+  /// An unfold that arrived during fullscreen and has not been applied yet.
+  ///
+  /// The observer's [wasTablet] is only present on the call that saw the
+  /// breakpoint change. Exiting fullscreen later has to keep that fact.
+  static bool _pendingEnteringTablet = false;
+
   /// Applies portrait lock or free rotation from the current window.
   ///
   /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
-  /// Tablet-sized windows, including the Duo inner display, stay free so a
-  /// fold or rotation is not stuck on the orientation chosen at launch.
-  /// Exiting fullscreen calls this while [isFullScreen] is still true.
+  /// Entering the tablet-sized inner display stays portrait as well: opening
+  /// every orientation during that display change makes iOS rotate it 90
+  /// degrees on the second unfold. A tablet window that is already landscape
+  /// keeps the free mask. Exiting fullscreen calls this while [isFullScreen]
+  /// is still true. [wasTablet] is the observer's previous breakpoint.
   static Future<void>? syncWindowOrientations({
     bool allowDuringFullScreen = false,
+    bool? wasTablet,
   }) {
     final player = _instance;
+    final size = DeviceUtils.size;
+    final tablet = size.shortestSide >= kTabletShortestSide;
+    if (wasTablet != null) {
+      _pendingEnteringTablet = !wasTablet && tablet;
+      if (_pendingEnteringTablet) {
+        _suppressSensorOrientationUntil = DateTime.now().add(
+          const Duration(milliseconds: 1000),
+        );
+      }
+    }
     if (shouldDeferWindowOrientation(
       isFullScreen: player?.isFullScreen.value ?? false,
       fullscreenTransition: player?._fsProcessing ?? false,
@@ -1488,8 +1521,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       return null;
     }
     player?._windowOrientationDeferred = false;
-    if (Pref.horizontalScreen) return fullMode();
-    return portraitUpMode();
+    final enteringTablet = _pendingEnteringTablet;
+    _pendingEnteringTablet = false;
+    final lock = windowOrientationLock(
+      horizontalScreen: Pref.horizontalScreen,
+      isTablet: tablet,
+      enteringTablet: enteringTablet,
+    );
+    if (lock == WindowOrientationLock.portrait) {
+      if (unfoldNeedsPortraitCorrection(
+        enteringTablet: enteringTablet,
+        width: size.width,
+        height: size.height,
+      )) {
+        return forcePortraitUp();
+      }
+      return portraitUpMode();
+    }
+    return fullMode();
   }
 
   Future<void>? changeOrientation({

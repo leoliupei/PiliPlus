@@ -1,5 +1,46 @@
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 
+/// How the current window should lock orientation.
+enum WindowOrientationLock {
+  /// Portrait only. Used for the phone cover and while an unfold is in flight.
+  portrait,
+
+  /// Portrait and both landscapes. Used for a phone that opted into rotation,
+  /// and for a tablet window that is already landscape.
+  free,
+}
+
+/// Picks the orientation mask for this window.
+///
+/// Unfolding into the tablet-sized inner display must stay portrait for this
+/// call. On iOS 16 and later, switching the mask to every orientation asks
+/// UIKit to pick a new geometry. During the second unfold that pick is
+/// landscape, which rotates the inner display 90 degrees. A tablet window
+/// that is already open keeps the free mask, so an iPad can still rotate and
+/// leaving fullscreen still restores the window mask.
+WindowOrientationLock windowOrientationLock({
+  required bool horizontalScreen,
+  required bool isTablet,
+  required bool enteringTablet,
+}) {
+  if (!horizontalScreen) return WindowOrientationLock.portrait;
+  if (isTablet && enteringTablet) return WindowOrientationLock.portrait;
+  return WindowOrientationLock.free;
+}
+
+/// The inner display arrived landscape during an unfold.
+///
+/// Portrait may already be the mask, so setting it again does not ask UIKit
+/// to correct the geometry. The caller has to change the mask and set
+/// portrait again.
+bool unfoldNeedsPortraitCorrection({
+  required bool enteringTablet,
+  required double width,
+  required double height,
+}) {
+  return enteringTablet && width > height;
+}
+
 /// Whether a window-size orientation update has to wait.
 ///
 /// Fullscreen, and the transition that enters or leaves it, owns the

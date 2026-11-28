@@ -76,6 +76,66 @@ void main() {
     );
   });
 
+  test('unfolding keeps portrait even when the new size is landscape', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: true,
+      ),
+      WindowOrientationLock.portrait,
+    );
+    expect(
+      unfoldNeedsPortraitCorrection(
+        enteringTablet: true,
+        width: 951,
+        height: 669,
+      ),
+      isTrue,
+    );
+  });
+
+  test('a tablet that is already open keeps the free mask', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: false,
+      ),
+      WindowOrientationLock.free,
+    );
+    expect(
+      unfoldNeedsPortraitCorrection(
+        enteringTablet: false,
+        width: 669,
+        height: 951,
+      ),
+      isFalse,
+    );
+  });
+
+  test('folding back to the cover locks portrait', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: false,
+        isTablet: false,
+        enteringTablet: false,
+      ),
+      WindowOrientationLock.portrait,
+    );
+  });
+
+  test('a phone with 横屏适配 still rotates freely', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: false,
+        enteringTablet: false,
+      ),
+      WindowOrientationLock.free,
+    );
+  });
+
   test('the exit restore itself is not deferred', () {
     expect(
       shouldDeferWindowOrientation(

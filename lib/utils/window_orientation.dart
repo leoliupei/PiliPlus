@@ -20,7 +20,8 @@ class WindowOrientationObserver with WidgetsBindingObserver {
   void didChangeMetrics() {
     final tablet = DeviceUtils.isTablet;
     if (tablet == _tablet) return;
+    final wasTablet = _tablet;
     _tablet = tablet;
-    PlPlayerController.syncWindowOrientations();
+    PlPlayerController.syncWindowOrientations(wasTablet: wasTablet);
   }
 }
