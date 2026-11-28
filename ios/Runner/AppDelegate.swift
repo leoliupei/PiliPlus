@@ -54,7 +54,7 @@ final class DuoOrientation: NSObject, FlutterPlugin {
       return
     }
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let preferences = UIWindowSceneGeometryPreferencesIOS(interfaceOrientations: mask)
+    let preferences = UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: mask)
     for scene in scenes {
       scene.requestGeometryUpdate(preferences) { error in
         NSLog(
