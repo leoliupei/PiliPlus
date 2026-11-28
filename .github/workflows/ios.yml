@@ -13,8 +13,17 @@ on:
 jobs:
   build-macos-app:
     name: Release IOS
-    runs-on: macos-26
+    # macos-26 images default to Xcode 26. Apps linked with that SDK are
+    # letterboxed on the iPhone Duo inner display. xcode-27's default
+    # toolchain is Xcode 27.1, which links the iOS 27.1 SDK and fills it.
+    runs-on: xcode-27
     steps:
+      - name: Select Xcode 27.1
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
       - name: Checkout code
         uses: actions/checkout@v7
         with:

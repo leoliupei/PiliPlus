@@ -2,6 +2,7 @@ import 'dart:io' show Platform, exit;
 
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding, Size;
 import 'package:nativeapi/nativeapi.dart' as nativeapi show Size;
 import 'package:win32/win32.dart' as kernel32;
@@ -11,9 +12,7 @@ abstract final class DeviceUtils {
 
   static final isChromeOS = Platform.isAndroid && AndroidHelper.isChromeOS;
 
-  static bool get isTablet {
-    return size.shortestSide >= 600;
-  }
+  static bool get isTablet => size.shortestSide >= kTabletShortestSide;
 
   static Size get size {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;

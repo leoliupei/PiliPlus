@@ -1458,8 +1458,24 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   double screenRatio = 0.0;
   bool isManualFS = true;
   late final FullScreenMode mode = Pref.fullScreenMode;
-  late final horizontalScreen = Pref.horizontalScreen;
+  bool get horizontalScreen => Pref.horizontalScreen;
   late final removeSafeArea = Pref.removeSafeArea;
+
+  /// Applies portrait lock or free rotation from the current window.
+  ///
+  /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
+  /// Tablet-sized windows, including the Duo inner display, stay free so a
+  /// fold or rotation is not stuck on the orientation chosen at launch.
+  /// Exiting fullscreen calls this while [isFullScreen] is still true.
+  static Future<void>? syncWindowOrientations({
+    bool allowDuringFullScreen = false,
+  }) {
+    if (!allowDuringFullScreen && (_instance?.isFullScreen.value ?? false)) {
+      return null;
+    }
+    if (Pref.horizontalScreen) return fullMode();
+    return portraitUpMode();
+  }
 
   Future<void>? changeOrientation({
     required bool isVertical,
@@ -1627,11 +1643,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCloseAll => _isCloseAll;
 
   Future<void>? resetScreenRotation() {
-    if (horizontalScreen) {
-      return fullMode();
-    } else {
-      return portraitUpMode();
-    }
+    return syncWindowOrientations(allowDuringFullScreen: true);
   }
 
   void onCloseAll() {
