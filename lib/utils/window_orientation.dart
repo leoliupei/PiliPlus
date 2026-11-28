@@ -6,6 +6,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// Rotation on a phone does not change [DeviceUtils.isTablet], so this does
 /// not fight the player rotating into fullscreen. Folding and unfolding do.
+///
+/// A fold during fullscreen or its transition is remembered by
+/// [PlPlayerController.syncWindowOrientations] and applied once the player
+/// is back on the current window. [_tablet] still updates, because the
+/// framework will not deliver this size change again.
 class WindowOrientationObserver with WidgetsBindingObserver {
   WindowOrientationObserver() : _tablet = DeviceUtils.isTablet;
 

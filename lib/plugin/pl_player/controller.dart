@@ -50,6 +50,7 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/window_orientation_policy.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -1461,6 +1462,13 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get horizontalScreen => Pref.horizontalScreen;
   late final removeSafeArea = Pref.removeSafeArea;
 
+  /// Set when a fold arrives during fullscreen or its transition.
+  ///
+  /// [triggerFullScreen] applies it after the transition if the player is
+  /// no longer fullscreen. Applying it mid-transition fights
+  /// [changeOrientation].
+  bool _windowOrientationDeferred = false;
+
   /// Applies portrait lock or free rotation from the current window.
   ///
   /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
@@ -1470,9 +1478,16 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? syncWindowOrientations({
     bool allowDuringFullScreen = false,
   }) {
-    if (!allowDuringFullScreen && (_instance?.isFullScreen.value ?? false)) {
+    final player = _instance;
+    if (shouldDeferWindowOrientation(
+      isFullScreen: player?.isFullScreen.value ?? false,
+      fullscreenTransition: player?._fsProcessing ?? false,
+      allowDuringFullScreen: allowDuringFullScreen,
+    )) {
+      player?._windowOrientationDeferred = true;
       return null;
     }
+    player?._windowOrientationDeferred = false;
     if (Pref.horizontalScreen) return fullMode();
     return portraitUpMode();
   }
@@ -1538,10 +1553,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (!removeSafeArea) {
             showSystemBar();
           }
-          if (orientation == null && mode == .none) {
-            return;
+          // 「不改变当前方向」 skips forcing a direction on enter. Exit still
+          // restores the current window: fullMode() only unlocks, and a fold
+          // during fullscreen must not keep the previous display's lock.
+          if (shouldRestoreWindowOrientationOnFullscreenExit(
+            mode: mode,
+            explicitOrientation: orientation != null,
+          )) {
+            await resetScreenRotation();
           }
-          await resetScreenRotation();
         } else {
           exitDesktopFullScreen();
         }
@@ -1549,6 +1569,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } finally {
       _setFullScreen(status);
       _fsProcessing = false;
+      if (!isFullScreen.value && _windowOrientationDeferred) {
+        await syncWindowOrientations();
+      }
     }
   }
 
