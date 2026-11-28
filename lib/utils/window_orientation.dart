@@ -1,6 +1,9 @@
+import 'dart:io' show Platform;
+
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:flutter/widgets.dart';
+import 'package:native_device_orientation/native_device_orientation.dart';
 
 /// Recomputes the orientation lock when the window crosses the pad breakpoint.
 ///
@@ -12,7 +15,15 @@ import 'package:flutter/widgets.dart';
 /// is back on the current window. [_tablet] still updates, because the
 /// framework will not deliver this size change again.
 class WindowOrientationObserver with WidgetsBindingObserver {
-  WindowOrientationObserver() : _tablet = DeviceUtils.isTablet;
+  WindowOrientationObserver() : _tablet = DeviceUtils.isTablet {
+    if (!Platform.isIOS) return;
+    // Lives for the process. The stream retains the subscription.
+    NativeDeviceOrientationPlatform.instance
+        .onOrientationChanged(checkIsAutoRotate: false)
+        .listen((params) {
+          PlPlayerController.noteDuoGravity(params.orientation);
+        });
+  }
 
   bool _tablet;
 

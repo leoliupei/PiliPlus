@@ -4,7 +4,11 @@ import 'dart:io' show Platform;
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:flutter/services.dart'
-    show SystemChrome, SystemUiOverlay, DeviceOrientation;
+    show
+        DeviceOrientation,
+        MethodChannel,
+        SystemChrome,
+        SystemUiOverlay;
 
 bool _isDesktopFullScreen = false;
 
@@ -42,7 +46,21 @@ Future<void>? portraitUpMode() {
 /// Used while the cover is unfolding. The book fold is landscape; a mask
 /// that also contains portrait lets UIKit pick portrait on a later unfold.
 Future<void>? landscapeMode() {
-  return _setPreferredOrientations(const [.landscapeLeft, .landscapeRight]);
+  final pending = _setPreferredOrientations(const [
+    .landscapeLeft,
+    .landscapeRight,
+  ]);
+  unawaited(DuoGeometry.requestLandscape());
+  return pending;
+}
+
+/// Sends the landscape geometry request even when that mask is already set.
+///
+/// Flutter does not ask UIKit again if the mask is unchanged, and the unfold
+/// can drop the request that raced the display change.
+Future<void> reassertLandscape() async {
+  await _setPreferredOrientations(const [.landscapeLeft, .landscapeRight]);
+  await DuoGeometry.requestLandscape();
 }
 
 Future<void>? portraitDownMode() {
@@ -61,6 +79,22 @@ Future<void>? fullMode() {
   return _setPreferredOrientations(
     const [.portraitUp, .portraitDown, .landscapeLeft, .landscapeRight],
   );
+}
+
+/// Repeats the window geometry request Flutter skips when the mask matches.
+abstract final class DuoGeometry {
+  static const _channel = MethodChannel('com.example.piliplus/duo_orientation');
+
+  static Future<void> requestLandscape() => _invoke('landscape');
+
+  static Future<void> requestPortrait() => _invoke('portrait');
+
+  static Future<void> _invoke(String method) async {
+    if (!Platform.isIOS) return;
+    try {
+      await _channel.invokeMethod<void>(method);
+    } catch (_) {}
+  }
 }
 
 bool _showSystemBar = true;

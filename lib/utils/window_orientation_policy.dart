@@ -1,4 +1,20 @@
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
+import 'package:flutter/services.dart' show DeviceOrientation;
+
+/// How gravity sits on the open inner display.
+///
+/// Upright is the same hold as the portrait cover: the hinge is vertical and
+/// the inner screen is wider than tall. Turned means the user rotated the
+/// open phone so gravity runs along that long edge.
+enum DeviceGravity { upright, turned, unknown }
+
+DeviceGravity deviceGravityFrom(DeviceOrientation orientation) {
+  return switch (orientation) {
+    .landscapeLeft || .landscapeRight => DeviceGravity.turned,
+    .portraitUp || .portraitDown => DeviceGravity.upright,
+  };
+}
 
 /// How the current window should lock orientation.
 enum WindowOrientationLock {
@@ -21,21 +37,42 @@ enum WindowOrientationLock {
 /// Picks the orientation mask for this window.
 ///
 /// [enteringTablet] is the unfold itself. The first and the second unfold
-/// use the same rule. [width] and [height] are the window after that change.
-/// An already-landscape inner window stays on the landscape mask for this
-/// call. An unfold that came back portrait is sent to landscape as well.
+/// both request landscape, including when the window is still portrait
+/// (669×951). That size is the interface turned 90 degrees, not the book
+/// fold. An open inner display stays landscape while [gravity] is upright.
+/// It becomes portrait only after the user turns the open phone.
 WindowOrientationLock windowOrientationLock({
   required bool horizontalScreen,
   required bool isTablet,
   required bool enteringTablet,
   required double width,
   required double height,
+  DeviceGravity gravity = DeviceGravity.unknown,
 }) {
-  if (enteringTablet) {
+  if (enteringTablet) return WindowOrientationLock.landscape;
+  if (duoDisplay(width: width, height: height) == DuoDisplay.inner) {
+    if (gravity == DeviceGravity.turned) return WindowOrientationLock.portrait;
     return WindowOrientationLock.landscape;
   }
   if (!isTablet && !horizontalScreen) return WindowOrientationLock.portrait;
   return WindowOrientationLock.free;
+}
+
+/// The check that used to widen the mask to every orientation.
+///
+/// It stays landscape while the phone is held upright. A four-way mask here
+/// lets UIKit follow portrait gravity and rotate the inner display 90
+/// degrees. Portrait is only for a phone the user has actually turned.
+WindowOrientationLock orientationAfterUnfoldSettles({
+  required double width,
+  required double height,
+  required DeviceGravity gravity,
+}) {
+  if (gravity == DeviceGravity.turned &&
+      duoDisplay(width: width, height: height) == DuoDisplay.inner) {
+    return WindowOrientationLock.portrait;
+  }
+  return WindowOrientationLock.landscape;
 }
 
 /// Whether a window-size orientation update has to wait.

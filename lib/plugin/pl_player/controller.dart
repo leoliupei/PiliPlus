@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
@@ -622,10 +622,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
-    // The inner display is landscape while the phone is held upright, so a
-    // portrait sensor reading is not a request to rotate. The free mask
-    // turns the open window when the user actually rotates it.
-    if (!isFullScreen && DeviceUtils.isTablet) return;
+    // The book-fold hold is portrait gravity on a landscape screen. The
+    // player's sensor would lock that to portrait and turn the UI 90 degrees.
+    // [WindowOrientationObserver] applies the inner-display mapping instead.
+    final window = DeviceUtils.size;
+    if (!isFullScreen &&
+        duoDisplay(width: window.width, height: window.height) ==
+            DuoDisplay.inner) {
+      return;
+    }
     if (checkIsAutoRotate &&
         param.isAutoRotate != true &&
         (!isFullScreen ||
@@ -1482,7 +1487,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
 
   /// Ignores device-orientation events until this instant.
   ///
-  /// Covers the unfold, including the moment the mask later widens.
+  /// Covers the unfold. A portrait reading in that window is the book hold,
+  /// not a turn.
   static DateTime? _suppressSensorOrientationUntil;
 
   /// An unfold that arrived during fullscreen and has not been applied yet.
@@ -1491,29 +1497,99 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// breakpoint change. Exiting fullscreen later has to keep that fact.
   static bool _pendingEnteringTablet = false;
 
-  /// Widens the unfold's landscape mask once the display change has settled.
-  static Timer? _unfoldOrientationUnlock;
+  /// Last gravity sample. Upright until the user turns the open phone.
+  static DeviceGravity _duoGravity = DeviceGravity.unknown;
 
-  static void _cancelUnfoldOrientationUnlock() {
-    _unfoldOrientationUnlock?.cancel();
-    _unfoldOrientationUnlock = null;
+  /// Re-requests landscape if the unfold left the window portrait.
+  ///
+  /// This does not widen the mask to every orientation.
+  static Timer? _unfoldLandscapeRetry;
+
+  static void _cancelUnfoldLandscapeRetry() {
+    _unfoldLandscapeRetry?.cancel();
+    _unfoldLandscapeRetry = null;
   }
 
-  /// Lets the open inner display rotate after the book fold has landed.
-  ///
-  /// Widening the mask during the unfold asks UIKit to pick an orientation,
-  /// and on a later unfold that pick is 90 degrees off. Waiting until the
-  /// landscape window is up keeps the book fold, then restores portrait.
-  static void _scheduleUnfoldOrientationUnlock() {
-    _cancelUnfoldOrientationUnlock();
-    _suppressSensorOrientationUntil = DateTime.now().add(
-      const Duration(milliseconds: 1000),
+  static void noteDuoGravity(DeviceOrientation orientation) {
+    final next = deviceGravityFrom(orientation);
+    final until = _suppressSensorOrientationUntil;
+    if (until != null && DateTime.now().isBefore(until)) {
+      // A landscape blip while the cover is opening is not the user turning
+      // the phone. Portrait gravity is the book hold and can be recorded.
+      if (next != DeviceGravity.turned) _duoGravity = next;
+      return;
+    }
+    if (next == _duoGravity) return;
+    _duoGravity = next;
+    final size = DeviceUtils.size;
+    if (duoDisplay(width: size.width, height: size.height) !=
+        DuoDisplay.inner) {
+      return;
+    }
+    final player = _instance;
+    if (shouldDeferWindowOrientation(
+      isFullScreen: player?.isFullScreen.value ?? false,
+      fullscreenTransition: player?._fsProcessing ?? false,
+    )) {
+      return;
+    }
+    _applyOrientationLock(
+      windowOrientationLock(
+        horizontalScreen: Pref.horizontalScreen,
+        isTablet: true,
+        enteringTablet: false,
+        width: size.width,
+        height: size.height,
+        gravity: _duoGravity,
+      ),
     );
-    _unfoldOrientationUnlock = Timer(const Duration(milliseconds: 900), () {
-      _unfoldOrientationUnlock = null;
-      if (DeviceUtils.size.shortestSide < kTabletShortestSide) return;
-      fullMode();
+  }
+
+  /// If the inner window is still portrait once the display change has
+  /// settled, ask for landscape again. A turned phone is the one case that
+  /// goes to portrait. The mask is never opened to every orientation.
+  static void _retryLandscapeIfStillPortrait() {
+    final size = DeviceUtils.size;
+    if (size.shortestSide < kTabletShortestSide) return;
+    if (size.height >= size.width) reassertLandscape();
+  }
+
+  static void _scheduleUnfoldLandscapeRetry() {
+    _cancelUnfoldLandscapeRetry();
+    _suppressSensorOrientationUntil = DateTime.now().add(
+      const Duration(milliseconds: 900),
+    );
+    _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 400), () {
+      _retryLandscapeIfStillPortrait();
+      _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 500), () {
+        _unfoldLandscapeRetry = null;
+        final size = DeviceUtils.size;
+        if (size.shortestSide < kTabletShortestSide) return;
+        final lock = orientationAfterUnfoldSettles(
+          width: size.width,
+          height: size.height,
+          gravity: _duoGravity,
+        );
+        if (lock == WindowOrientationLock.portrait) {
+          _applyOrientationLock(lock);
+          return;
+        }
+        if (size.height >= size.width) reassertLandscape();
+      });
     });
+  }
+
+  static Future<void>? _applyOrientationLock(WindowOrientationLock lock) {
+    if (lock == WindowOrientationLock.portrait) {
+      _cancelUnfoldLandscapeRetry();
+      unawaited(DuoGeometry.requestPortrait());
+      return portraitUpMode();
+    }
+    if (lock == WindowOrientationLock.landscape) {
+      return landscapeMode();
+    }
+    _cancelUnfoldLandscapeRetry();
+    return fullMode();
   }
 
   /// Applies portrait lock or free rotation from the current window.
@@ -1556,17 +1632,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       enteringTablet: enteringTablet,
       width: size.width,
       height: size.height,
+      gravity: _duoGravity,
     );
-    if (lock == WindowOrientationLock.portrait) {
-      _cancelUnfoldOrientationUnlock();
-      return portraitUpMode();
+    if (enteringTablet && lock == WindowOrientationLock.landscape) {
+      _scheduleUnfoldLandscapeRetry();
     }
-    if (lock == WindowOrientationLock.landscape) {
-      _scheduleUnfoldOrientationUnlock();
-      return landscapeMode();
-    }
-    _cancelUnfoldOrientationUnlock();
-    return fullMode();
+    return _applyOrientationLock(lock);
   }
 
   Future<void>? changeOrientation({

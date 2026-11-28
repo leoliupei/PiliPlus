@@ -97,12 +97,13 @@ void main() {
         enteringTablet: true,
         width: 669,
         height: 951,
+        gravity: DeviceGravity.upright,
       ),
       WindowOrientationLock.landscape,
     );
   });
 
-  test('an open inner display can be turned to portrait', () {
+  test('an upright inner display stays landscape, including a portrait window', () {
     expect(
       windowOrientationLock(
         horizontalScreen: true,
@@ -110,8 +111,9 @@ void main() {
         enteringTablet: false,
         width: 669,
         height: 951,
+        gravity: DeviceGravity.upright,
       ),
-      WindowOrientationLock.free,
+      WindowOrientationLock.landscape,
     );
     expect(
       windowOrientationLock(
@@ -120,6 +122,51 @@ void main() {
         enteringTablet: false,
         width: 951,
         height: 669,
+        gravity: DeviceGravity.upright,
+      ),
+      WindowOrientationLock.landscape,
+    );
+    expect(
+      orientationAfterUnfoldSettles(
+        width: 669,
+        height: 951,
+        gravity: DeviceGravity.upright,
+      ),
+      WindowOrientationLock.landscape,
+    );
+  });
+
+  test('turning the open phone puts the inner display in portrait', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: false,
+        width: 951,
+        height: 669,
+        gravity: DeviceGravity.turned,
+      ),
+      WindowOrientationLock.portrait,
+    );
+    expect(
+      orientationAfterUnfoldSettles(
+        width: 951,
+        height: 669,
+        gravity: DeviceGravity.turned,
+      ),
+      WindowOrientationLock.portrait,
+    );
+  });
+
+  test('an iPad keeps the free mask', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: false,
+        width: 1024,
+        height: 768,
+        gravity: DeviceGravity.upright,
       ),
       WindowOrientationLock.free,
     );
