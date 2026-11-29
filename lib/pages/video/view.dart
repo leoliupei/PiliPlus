@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' show Platform;
 import 'dart:math';
 
@@ -57,6 +58,7 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/duo_island.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -69,8 +71,9 @@ import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:extended_nested_scroll_view/extended_nested_scroll_view.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, clampDouble;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
@@ -123,6 +126,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
+  VerticalBarHold? _verticalBarHold;
+  bool _keepIslandCollapsed = true;
+  Animation<double>? _duoEntering;
+  Animation<double>? _duoCovered;
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -351,6 +358,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       }
     }
 
+    _keepIslandCollapsed = false;
+    _unbindDuoRoute();
+    _releaseDuoIsland();
     if (!videoDetailController.removeSafeArea) {
       showSystemBar();
     }
@@ -374,6 +384,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didPushNext() {
     super.didPushNext();
     isShowing = false;
+    _keepIslandCollapsed = false;
+    _releaseDuoIsland();
 
     removeObserverMobile(this);
 
@@ -407,6 +419,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
+    _keepIslandCollapsed = true;
+    _applyDuoIsland();
 
     addObserverMobile(this);
 
@@ -453,13 +467,92 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void didPop() {
+    _keepIslandCollapsed = false;
+    _releaseDuoIsland();
+    super.didPop();
+  }
+
+  void _bindDuoRoute() {
+    final route = ModalRoute.of(context);
+    final entering = route?.animation;
+    final covered = route?.secondaryAnimation;
+    if (identical(entering, _duoEntering) && identical(covered, _duoCovered)) {
+      return;
+    }
+    _unbindDuoRoute();
+    _duoEntering = entering;
+    _duoCovered = covered;
+    _duoEntering?.addStatusListener(_onDuoRouteStatus);
+    _duoCovered?.addStatusListener(_onDuoRouteStatus);
+  }
+
+  void _unbindDuoRoute() {
+    _duoEntering?.removeStatusListener(_onDuoRouteStatus);
+    _duoCovered?.removeStatusListener(_onDuoRouteStatus);
+    _duoEntering = null;
+    _duoCovered = null;
+  }
+
+  void _onDuoRouteStatus(AnimationStatus _) {
+    if (_keepIslandCollapsed) _applyDuoIsland();
+  }
+
+  /// The bar is one window setting. Apply it only after this page has
+  /// finished covering the one below, and put it back as soon as this page
+  /// starts to leave.
+  void _applyDuoIsland() {
+    if (!_keepIslandCollapsed) {
+      _releaseDuoIsland();
+      return;
+    }
+    if (!duoIslandRouteSettled(
+      entering: _duoEntering?.status,
+      coveredByNext: _duoCovered?.status,
+    )) {
+      return;
+    }
+    _holdDuoIsland();
+  }
+
+  void _holdDuoIsland() {
+    if (_verticalBarHold != null) return;
+    final hold = VerticalBarHold();
+    _verticalBarHold = hold;
+    unawaited(
+      hold.acquire().whenComplete(() {
+        if (mounted) setState(_syncPadding);
+      }),
+    );
+  }
+
+  void _releaseDuoIsland() {
+    final hold = _verticalBarHold;
+    if (hold == null) return;
+    _verticalBarHold = null;
+    unawaited(hold.release());
+  }
+
+  void _syncPadding() {
     if (videoDetailController.removeSafeArea) {
       padding = .zero;
-    } else {
-      padding = MediaQuery.viewPaddingOf(context);
+      return;
     }
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    padding = viewPadding.copyWith(
+      top: videoPageTopInset(
+        islandCollapsed: duoIslandDepth.collapsed,
+        viewPaddingTop: viewPadding.top,
+      ),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bindDuoRoute();
+    if (_keepIslandCollapsed) _applyDuoIsland();
+    _syncPadding();
 
     final size = MediaQuery.sizeOf(context);
     maxWidth = size.width;
@@ -572,16 +665,16 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                   maxExtent: height,
                   minVideoHeight: videoDetailController.minVideoHeight,
                   onScrollRatioChanged: videoDetailController.scrollRatio.call,
-                  child: Stack(
-                    clipBehavior: .none,
-                    children: [
-                      SizedBox(
-                        width: maxWidth,
-                        height: height,
-                        child: videoPlayer(width: maxWidth, height: height),
-                      ),
-                      _buildHeaderOverlay(),
-                    ],
+                  child: SizedBox(
+                    width: maxWidth,
+                    height: height,
+                    child: Stack(
+                      clipBehavior: .none,
+                      children: [
+                        videoPlayer(width: maxWidth, height: height),
+                        _buildHeaderOverlay(),
+                      ],
+                    ),
                   ),
                 ),
               ];
@@ -891,11 +984,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget _childWhenDisabledLandscapeInner(bool isFullScreen) {
-    double width =
-        clampDouble(maxHeight / maxWidth * 1.08, 0.5, 0.7) * maxWidth;
-    if (maxWidth >= 560) {
-      width = maxWidth - clampDouble(maxWidth - width, 280, 425);
-    }
+    final width = landscapeVideoPlayerWidth(
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
+    );
     final videoWidth = isFullScreen ? maxWidth : width;
     final double height = width / Style.aspectRatio16x9;
     final videoHeight = isFullScreen

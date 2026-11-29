@@ -204,18 +204,21 @@ class _GalleryViewerState extends State<GalleryViewer>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_padding == null) {
-      final padding = MediaQuery.viewPaddingOf(context);
-      _padding = padding;
-      _initHideSystemBar();
-      if (_hideSystemBar) {
-        tmpPadding = padding;
-        hideSystemBar()!.whenComplete(
-          () => WidgetsBinding.instance.addPostFrameCallback(
-            (_) => tmpPadding = null,
-          ),
-        );
-      }
+    final padding = MediaQuery.viewPaddingOf(context);
+    if (_padding == padding) return;
+    final first = _padding == null;
+    // Keep left and right independent. Duo's system bar / camera insets
+    // are not symmetric, and they change on fold, unfold, and rotation.
+    _padding = padding;
+    if (!first) return;
+    _initHideSystemBar();
+    if (_hideSystemBar) {
+      tmpPadding = padding;
+      hideSystemBar()!.whenComplete(
+        () => WidgetsBinding.instance.addPostFrameCallback(
+          (_) => tmpPadding = null,
+        ),
+      );
     }
   }
 

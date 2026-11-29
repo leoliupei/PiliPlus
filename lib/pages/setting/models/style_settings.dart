@@ -31,7 +31,7 @@ import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
-import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
+import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
 import 'package:PiliPlus/utils/extension/get_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -70,7 +70,8 @@ List<SettingsModel> get styleSettings => [
   if (Platform.isLinux) _useSSDModel(),
   SwitchModel(
     title: '横屏适配',
-    subtitle: '启用横屏布局与逻辑，平板、折叠屏等可开启；建议全屏方向设为【不改变当前方向】',
+    subtitle:
+        '手机尺寸下启用横屏布局与旋转。短边 ≥ 600 的窗口（平板、展开的内屏）随当前尺寸自动使用宽屏布局，折叠、展开和旋转都会重算；建议全屏方向设为【不改变当前方向】',
     leading: const Icon(Icons.phonelink_outlined),
     setKey: SettingBoxKey.horizontalScreen,
     defaultVal: Pref.horizontalScreen,
@@ -912,11 +913,10 @@ Widget _themeTrailing(ThemeData theme) {
 }
 
 void _onHorizontalScreenChanged(bool value) {
-  if (value) {
-    fullMode();
-  } else {
-    portraitUpMode();
-  }
+  GStorage.setting
+    ..put(SettingBoxKey.horizontalScreenUserSet, true)
+    ..put(SettingBoxKey.horizontalScreen, value);
+  PlPlayerController.syncWindowOrientations(allowDuringFullScreen: true);
 }
 
 Future<void> _showMineTabsDialog(

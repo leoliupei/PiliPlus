@@ -34,6 +34,7 @@ import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/hwdec_type.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/login_utils.dart';
@@ -638,14 +639,38 @@ abstract final class Pref {
   static bool get optTabletNav =>
       _setting.get(SettingBoxKey.optTabletNav, defaultValue: true);
 
+  /// Drops the bool older builds stored from the first screen they saw.
+  ///
+  /// That snapshot kept iPhone Duo on the phone layout after the inner
+  /// display opened. The switch sets [SettingBoxKey.horizontalScreenUserSet]
+  /// when the user actually changes it; until then the live window decides.
+  static void migrateHorizontalScreenSnapshot() {
+    if (_setting.get(SettingBoxKey.horizontalScreenUserSet) != null) return;
+    final stored = _setting.get(SettingBoxKey.horizontalScreen);
+    // Keep a saved `true` so a phone that turned 横屏适配 on stays that way.
+    // A stored `false` is the first phone-sized screen. [useHorizontalLayout]
+    // ignores it until the user toggles the switch, so it does not pin an
+    // open book fold.
+    _setting.put(
+      SettingBoxKey.horizontalScreenUserSet,
+      legacyHorizontalScreenCountsAsUserSet(stored is bool ? stored : null),
+    );
+  }
+
   static bool get horizontalScreen {
-    bool? horizontalScreen = _setting.get(SettingBoxKey.horizontalScreen);
-    if (horizontalScreen == null) {
-      final isTablet = DeviceUtils.isTablet;
-      _setting.put(SettingBoxKey.horizontalScreen, isTablet);
-      return isTablet;
-    }
-    return horizontalScreen;
+    final shortestSide = DeviceUtils.size.shortestSide;
+    return useHorizontalLayout(
+      userSet: _setting.get(
+        SettingBoxKey.horizontalScreenUserSet,
+        defaultValue: false,
+      ),
+      storedHorizontalScreen: _setting.get(
+        SettingBoxKey.horizontalScreen,
+        defaultValue: false,
+      ),
+      shortestSide: shortestSide,
+      bookFoldOpen: bookFoldSession.appliesTo(shortestSide: shortestSide),
+    );
   }
 
   static String get banWordForDyn =>

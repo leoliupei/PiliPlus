@@ -1,4 +1,4 @@
-import 'dart:async' show StreamSubscription, Timer;
+import 'dart:async' show StreamSubscription, Timer, unawaited;
 import 'dart:convert' show ascii, utf8;
 import 'dart:io' show Platform;
 import 'dart:math' show max, min;
@@ -50,6 +50,8 @@ import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
+import 'package:PiliPlus/utils/window_orientation_policy.dart';
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:canvas_danmaku/canvas_danmaku.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -612,8 +614,22 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _orientation = param.orientation;
     if (Platform.isIOS && !visible) return;
     if (controlsLock.value) return;
+    final suppressUntil = _suppressSensorOrientationUntil;
+    if (!this.isFullScreen.value &&
+        suppressUntil != null &&
+        DateTime.now().isBefore(suppressUntil)) {
+      return;
+    }
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
+    // The book-fold hold is portrait gravity on a landscape screen. The
+    // player's sensor would lock that to portrait and turn the UI 90 degrees.
+    // [noteBookFoldGravity] maps that hold instead.
+    final window = DeviceUtils.size;
+    if (!isFullScreen &&
+        bookFoldSession.appliesTo(shortestSide: window.shortestSide)) {
+      return;
+    }
     if (checkIsAutoRotate &&
         param.isAutoRotate != true &&
         (!isFullScreen ||
@@ -1458,8 +1474,176 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   double screenRatio = 0.0;
   bool isManualFS = true;
   late final FullScreenMode mode = Pref.fullScreenMode;
-  late final horizontalScreen = Pref.horizontalScreen;
+  bool get horizontalScreen => Pref.horizontalScreen;
   late final removeSafeArea = Pref.removeSafeArea;
+
+  /// Set when a fold arrives during fullscreen or its transition.
+  ///
+  /// [triggerFullScreen] applies it after the transition if the player is
+  /// no longer fullscreen. Applying it mid-transition fights
+  /// [changeOrientation].
+  bool _windowOrientationDeferred = false;
+
+  /// Ignores device-orientation events until this instant.
+  ///
+  /// Covers the unfold. A portrait reading in that window is the book hold,
+  /// not a turn.
+  static DateTime? _suppressSensorOrientationUntil;
+
+  /// An unfold that arrived during fullscreen and has not been applied yet.
+  ///
+  /// The observer's [wasTablet] is only present on the call that saw the
+  /// breakpoint change. Exiting fullscreen later has to keep that fact.
+  static bool _pendingEnteringTablet = false;
+
+  /// Last gravity sample. Upright until the user turns the open phone.
+  static DeviceGravity _duoGravity = DeviceGravity.unknown;
+
+  /// Re-requests landscape if the unfold left the window portrait.
+  ///
+  /// This does not widen the mask to every orientation.
+  static Timer? _unfoldLandscapeRetry;
+
+  static void _cancelUnfoldLandscapeRetry() {
+    _unfoldLandscapeRetry?.cancel();
+    _unfoldLandscapeRetry = null;
+  }
+
+  static void noteBookFoldGravity(DeviceOrientation orientation) {
+    final next = deviceGravityFrom(orientation);
+    final until = _suppressSensorOrientationUntil;
+    if (until != null && DateTime.now().isBefore(until)) {
+      // A landscape blip while the cover is opening is not the user turning
+      // the device. Portrait gravity is the book hold and can be recorded.
+      if (next != DeviceGravity.turned) _duoGravity = next;
+      return;
+    }
+    if (next == _duoGravity) return;
+    _duoGravity = next;
+    final size = DeviceUtils.size;
+    if (!bookFoldSession.appliesTo(shortestSide: size.shortestSide)) return;
+    final player = _instance;
+    if (shouldDeferWindowOrientation(
+      isFullScreen: player?.isFullScreen.value ?? false,
+      fullscreenTransition: player?._fsProcessing ?? false,
+    )) {
+      return;
+    }
+    _applyOrientationLock(
+      windowOrientationLock(
+        horizontalScreen: Pref.horizontalScreen,
+        isTablet: true,
+        enteringTablet: false,
+        gravity: _duoGravity,
+        bookFold: true,
+      ),
+    );
+  }
+
+  /// If the open book is still portrait once the display change has settled,
+  /// ask for landscape again. A turned device is the one case that goes to
+  /// portrait. The mask is never opened to every orientation.
+  static void _retryLandscapeIfStillPortrait() {
+    if (!bookFoldSession.latched) return;
+    final size = DeviceUtils.size;
+    if (size.height >= size.width) reassertLandscape();
+  }
+
+  static void _scheduleUnfoldLandscapeRetry() {
+    _cancelUnfoldLandscapeRetry();
+    _suppressSensorOrientationUntil = DateTime.now().add(
+      const Duration(milliseconds: 900),
+    );
+    _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 400), () {
+      _retryLandscapeIfStillPortrait();
+      _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 500), () {
+        _unfoldLandscapeRetry = null;
+        if (!bookFoldSession.latched) return;
+        final size = DeviceUtils.size;
+        final lock = orientationAfterUnfoldSettles(
+          bookFold: true,
+          gravity: _duoGravity,
+        );
+        if (lock == WindowOrientationLock.portrait) {
+          _applyOrientationLock(lock);
+          return;
+        }
+        if (size.height >= size.width) reassertLandscape();
+      });
+    });
+  }
+
+  static Future<void>? _applyOrientationLock(WindowOrientationLock lock) {
+    if (lock == WindowOrientationLock.portrait) {
+      _cancelUnfoldLandscapeRetry();
+      // Flutter skips a second geometry request when the mask is unchanged.
+      // The book fold is the case that needs the request repeated. A phone
+      // portrait lock is the system chrome call alone.
+      if (bookFoldSession.latched) {
+        unawaited(DuoGeometry.requestPortrait());
+      }
+      return portraitUpMode();
+    }
+    if (lock == WindowOrientationLock.landscape) {
+      return landscapeMode();
+    }
+    _cancelUnfoldLandscapeRetry();
+    return fullMode();
+  }
+
+  /// Applies portrait lock or free rotation from the current window.
+  ///
+  /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
+  /// A book fold asks for landscape only, and keeps asking while the window
+  /// is still portrait. Another tablet keeps every orientation when the
+  /// switch is on, so it can be turned. Exiting fullscreen calls this while
+  /// [isFullScreen] is still true. [wasTablet] is the observer's previous
+  /// breakpoint.
+  static Future<void>? syncWindowOrientations({
+    bool allowDuringFullScreen = false,
+    bool? wasTablet,
+  }) {
+    final player = _instance;
+    final size = DeviceUtils.size;
+    final tablet = size.shortestSide >= kTabletShortestSide;
+    if (wasTablet != null) {
+      _pendingEnteringTablet = !wasTablet && tablet;
+    }
+    if (tablet && bookFoldSession.hingeFullyOpen) {
+      bookFoldSession.latched = true;
+    }
+    final bookFold = bookFoldSession.appliesTo(shortestSide: size.shortestSide);
+    final unfolding = _pendingEnteringTablet && bookFold;
+    if (unfolding) {
+      _suppressSensorOrientationUntil = DateTime.now().add(
+        const Duration(milliseconds: 1000),
+      );
+    }
+    if (shouldDeferWindowOrientation(
+      isFullScreen: player?.isFullScreen.value ?? false,
+      fullscreenTransition: player?._fsProcessing ?? false,
+      allowDuringFullScreen: allowDuringFullScreen,
+    )) {
+      player?._windowOrientationDeferred = true;
+      return null;
+    }
+    player?._windowOrientationDeferred = false;
+    final enteringTablet = _pendingEnteringTablet;
+    _pendingEnteringTablet = false;
+    final lock = windowOrientationLock(
+      horizontalScreen: Pref.horizontalScreen,
+      isTablet: tablet,
+      enteringTablet: enteringTablet,
+      gravity: _duoGravity,
+      bookFold: bookFold,
+    );
+    if (bookFold &&
+        lock == WindowOrientationLock.landscape &&
+        size.height >= size.width) {
+      _scheduleUnfoldLandscapeRetry();
+    }
+    return _applyOrientationLock(lock);
+  }
 
   Future<void>? changeOrientation({
     required bool isVertical,
@@ -1522,10 +1706,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
           if (!removeSafeArea) {
             showSystemBar();
           }
-          if (orientation == null && mode == .none) {
-            return;
+          // 「不改变当前方向」 skips forcing a direction on enter. Exit still
+          // restores the current window: fullMode() only unlocks, and a fold
+          // during fullscreen must not keep the previous display's lock.
+          if (shouldRestoreWindowOrientationOnFullscreenExit(
+            mode: mode,
+            explicitOrientation: orientation != null,
+          )) {
+            await resetScreenRotation();
           }
-          await resetScreenRotation();
         } else {
           exitDesktopFullScreen();
         }
@@ -1533,6 +1722,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     } finally {
       _setFullScreen(status);
       _fsProcessing = false;
+      if (!isFullScreen.value && _windowOrientationDeferred) {
+        await syncWindowOrientations();
+      }
     }
   }
 
@@ -1627,11 +1819,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool get isCloseAll => _isCloseAll;
 
   Future<void>? resetScreenRotation() {
-    if (horizontalScreen) {
-      return fullMode();
-    } else {
-      return portraitUpMode();
-    }
+    return syncWindowOrientations(allowDuringFullScreen: true);
   }
 
   void onCloseAll() {
