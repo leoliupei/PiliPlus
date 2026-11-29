@@ -19,6 +19,8 @@ void main() {
         userSet: false,
         storedHorizontalScreen: false,
         shortestSide: kIphoneDuoInnerShortestSide,
+        width: kIphoneDuoInnerLongestSide,
+        height: kIphoneDuoInnerShortestSide,
       ),
       isTrue,
     );
@@ -35,6 +37,8 @@ void main() {
         userSet: false,
         storedHorizontalScreen: false,
         shortestSide: kIphoneDuoInnerShortestSide,
+        width: kIphoneDuoInnerLongestSide,
+        height: kIphoneDuoInnerShortestSide,
       ),
       isTrue,
     );
@@ -59,6 +63,8 @@ void main() {
           userSet: true,
           storedHorizontalScreen: false,
           shortestSide: kIphoneDuoInnerShortestSide,
+          width: kIphoneDuoInnerLongestSide,
+          height: kIphoneDuoInnerShortestSide,
         ),
         isTrue,
       );
@@ -88,12 +94,32 @@ void main() {
     expect(player + side, width);
   });
 
-  test('a wider tablet keeps the related column inside the existing cap', () {
-    const width = 1366.0;
-    const height = 1024.0;
-    final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
-    expect(width - player, kLandscapeRelatedColumnMax);
-    expect(player, greaterThan(width / 2));
+  double legacySide(double width, double height) {
+    var ratio = height / width * 1.08;
+    if (ratio < 0.5) ratio = 0.5;
+    if (ratio > 0.7) ratio = 0.7;
+    final fromRatio = width - ratio * width;
+    final side = fromRatio < 280
+        ? 280.0
+        : (fromRatio > 425 ? 425.0 : fromRatio);
+    return side;
+  }
+
+  test('iPad landscape keeps the old related-column clamp', () {
+    const sizes = <(double, double)>[
+      (1366, 1024),
+      (1194, 834),
+      (1133, 744),
+      (1024, 768),
+    ];
+    for (final (width, height) in sizes) {
+      final player = landscapeVideoPlayerWidth(
+        maxWidth: width,
+        maxHeight: height,
+      );
+      expect(width - player, closeTo(legacySide(width, height), 0.01));
+      expect(width - player, isNot(closeTo(width * 0.42, 1)));
+    }
   });
 
   test('a short phone landscape does not shrink an already wide side column', () {
@@ -111,6 +137,52 @@ void main() {
     final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
     expect(player, closeTo(width * (height / width * 1.08), 0.01));
     expect(player, lessThan(width));
+  });
+
+  test('phones and iPads keep the pre-Duo column count', () {
+    int legacy(double extent, double maxExtent, [double spacing = 0]) {
+      final count = (extent / (maxExtent + spacing)).ceil();
+      return count < 1 ? 1 : count;
+    }
+
+    int columns(double width, double height, {double maxExtent = 240}) {
+      return gridColumnCount(
+        crossAxisExtent: width,
+        maxCrossAxisExtent: maxExtent,
+        windowWidth: width,
+        windowHeight: height,
+      );
+    }
+
+    const windows = <(double, double)>[
+      (393, 852),
+      (852, 393),
+      (402, 874),
+      (874, 402),
+      (440, 956),
+      (956, 440),
+      (820, 1180),
+      (1180, 820),
+      (1024, 1366),
+      (1366, 1024),
+      (360, 800),
+      (412, 915),
+      (915, 412),
+    ];
+    for (final (width, height) in windows) {
+      expect(columns(width, height), legacy(width, 240), reason: '$width×$height');
+      expect(
+        columns(width, height, maxExtent: 480),
+        legacy(width, 480),
+        reason: 'wide card $width×$height',
+      );
+    }
+  });
+
+  test('a saved 横屏适配 true is a user choice and a cover false is not', () {
+    expect(legacyHorizontalScreenCountsAsUserSet(true), isTrue);
+    expect(legacyHorizontalScreenCountsAsUserSet(false), isFalse);
+    expect(legacyHorizontalScreenCountsAsUserSet(null), isFalse);
   });
 
   test('Duo columns follow the display and its orientation', () {
@@ -156,20 +228,34 @@ void main() {
     expect(columns(951, 669, maxExtent: cardWidth * 2), 2);
   });
 
-  test('the pad breakpoint is inclusive', () {
+  test('a non-Duo tablet keeps the saved 横屏适配 switch', () {
     expect(
       useHorizontalLayout(
-        userSet: false,
-        storedHorizontalScreen: false,
-        shortestSide: kTabletShortestSide,
+        userSet: true,
+        storedHorizontalScreen: true,
+        shortestSide: 820,
+        width: 1180,
+        height: 820,
       ),
       isTrue,
     );
     expect(
       useHorizontalLayout(
+        userSet: true,
+        storedHorizontalScreen: false,
+        shortestSide: 820,
+        width: 1180,
+        height: 820,
+      ),
+      isFalse,
+    );
+    expect(
+      useHorizontalLayout(
         userSet: false,
         storedHorizontalScreen: false,
-        shortestSide: kTabletShortestSide - 0.1,
+        shortestSide: kTabletShortestSide,
+        width: 800,
+        height: 600,
       ),
       isFalse,
     );

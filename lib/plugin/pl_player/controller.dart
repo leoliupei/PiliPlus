@@ -1550,7 +1550,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// goes to portrait. The mask is never opened to every orientation.
   static void _retryLandscapeIfStillPortrait() {
     final size = DeviceUtils.size;
-    if (size.shortestSide < kTabletShortestSide) return;
+    if (duoDisplay(width: size.width, height: size.height) !=
+        DuoDisplay.inner) {
+      return;
+    }
     if (size.height >= size.width) reassertLandscape();
   }
 
@@ -1564,7 +1567,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 500), () {
         _unfoldLandscapeRetry = null;
         final size = DeviceUtils.size;
-        if (size.shortestSide < kTabletShortestSide) return;
+        if (duoDisplay(width: size.width, height: size.height) !=
+            DuoDisplay.inner) {
+          return;
+        }
         final lock = orientationAfterUnfoldSettles(
           width: size.width,
           height: size.height,
@@ -1582,7 +1588,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? _applyOrientationLock(WindowOrientationLock lock) {
     if (lock == WindowOrientationLock.portrait) {
       _cancelUnfoldLandscapeRetry();
-      unawaited(DuoGeometry.requestPortrait());
+      final size = DeviceUtils.size;
+      if (duoDisplay(width: size.width, height: size.height) != null) {
+        unawaited(DuoGeometry.requestPortrait());
+      }
       return portraitUpMode();
     }
     if (lock == WindowOrientationLock.landscape) {
@@ -1603,17 +1612,23 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? syncWindowOrientations({
     bool allowDuringFullScreen = false,
     bool? wasTablet,
+    bool duoUnfold = false,
   }) {
     final player = _instance;
     final size = DeviceUtils.size;
     final tablet = size.shortestSide >= kTabletShortestSide;
     if (wasTablet != null) {
       _pendingEnteringTablet = !wasTablet && tablet;
-      if (_pendingEnteringTablet) {
-        _suppressSensorOrientationUntil = DateTime.now().add(
-          const Duration(milliseconds: 1000),
-        );
-      }
+    }
+    final unfoldingDuo =
+        _pendingEnteringTablet &&
+        (duoUnfold ||
+            duoDisplay(width: size.width, height: size.height) ==
+                DuoDisplay.inner);
+    if (unfoldingDuo) {
+      _suppressSensorOrientationUntil = DateTime.now().add(
+        const Duration(milliseconds: 1000),
+      );
     }
     if (shouldDeferWindowOrientation(
       isFullScreen: player?.isFullScreen.value ?? false,
@@ -1633,8 +1648,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       width: size.width,
       height: size.height,
       gravity: _duoGravity,
+      duoUnfold: unfoldingDuo,
     );
-    if (enteringTablet && lock == WindowOrientationLock.landscape) {
+    if (unfoldingDuo && lock == WindowOrientationLock.landscape) {
       _scheduleUnfoldLandscapeRetry();
     }
     return _applyOrientationLock(lock);

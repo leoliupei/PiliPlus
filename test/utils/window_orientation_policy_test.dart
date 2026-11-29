@@ -158,6 +158,80 @@ void main() {
     );
   });
 
+  test('crossing 600pt on an iPad does not lock landscape', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: true,
+        width: 1024,
+        height: 768,
+      ),
+      WindowOrientationLock.free,
+    );
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: true,
+        enteringTablet: true,
+        width: 800,
+        height: 1280,
+      ),
+      WindowOrientationLock.free,
+    );
+    expect(
+      windowOrientationLock(
+        horizontalScreen: false,
+        isTablet: true,
+        enteringTablet: true,
+        width: 800,
+        height: 1280,
+      ),
+      WindowOrientationLock.portrait,
+    );
+    expect(
+      orientationAfterUnfoldSettles(
+        width: 1024,
+        height: 768,
+        gravity: DeviceGravity.upright,
+      ),
+      WindowOrientationLock.free,
+    );
+  });
+
+  test('a phone and a common Android phone stay on the old orientation', () {
+    expect(
+      windowOrientationLock(
+        horizontalScreen: false,
+        isTablet: false,
+        enteringTablet: false,
+        width: 402,
+        height: 874,
+      ),
+      WindowOrientationLock.portrait,
+    );
+    expect(
+      windowOrientationLock(
+        horizontalScreen: false,
+        isTablet: false,
+        enteringTablet: false,
+        width: 874,
+        height: 402,
+      ),
+      WindowOrientationLock.portrait,
+    );
+    expect(
+      windowOrientationLock(
+        horizontalScreen: true,
+        isTablet: false,
+        enteringTablet: false,
+        width: 412,
+        height: 915,
+      ),
+      WindowOrientationLock.free,
+    );
+  });
+
   test('an iPad keeps the free mask', () {
     expect(
       windowOrientationLock(

@@ -1,3 +1,4 @@
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/animation.dart' show AnimationStatus;
 import 'package:flutter/services.dart' show SystemUiOverlay;
 
@@ -17,6 +18,20 @@ enum DuoIslandRequest {
 
 DuoIslandRequest duoIslandRequest({required bool videoPageVisible}) =>
     videoPageVisible ? .collapsed : .automatic;
+
+/// Collapse the vertical bar only on an iPhone Duo window.
+///
+/// The video page calls this for every platform. A normal iPhone, iPad, or
+/// Android phone does not match [duoDisplay], so the status bar and insets
+/// stay as they were.
+bool shouldCollapseDuoIsland({
+  required bool ios,
+  required double width,
+  required double height,
+}) {
+  if (!ios) return false;
+  return duoDisplay(width: width, height: height) != null;
+}
 
 /// Home indicator stays. The status bar does not. Fullscreen uses
 /// immersiveSticky, which also hides the home indicator.

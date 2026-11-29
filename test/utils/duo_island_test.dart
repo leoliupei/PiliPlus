@@ -15,6 +15,37 @@ void main() {
     );
   });
 
+  test('only an iPhone Duo window collapses the vertical bar', () {
+    expect(
+      shouldCollapseDuoIsland(ios: true, width: 951, height: 669),
+      isTrue,
+    );
+    expect(
+      shouldCollapseDuoIsland(ios: true, width: 466, height: 678),
+      isTrue,
+    );
+    expect(
+      shouldCollapseDuoIsland(ios: true, width: 402, height: 874),
+      isFalse,
+    );
+    expect(
+      shouldCollapseDuoIsland(ios: true, width: 1024, height: 768),
+      isFalse,
+    );
+    expect(
+      shouldCollapseDuoIsland(ios: false, width: 951, height: 669),
+      isFalse,
+    );
+    expect(
+      shouldCollapseDuoIsland(ios: false, width: 412, height: 915),
+      isFalse,
+    );
+    expect(
+      videoPageTopInset(islandCollapsed: false, viewPaddingTop: 176),
+      176,
+    );
+  });
+
   test('collapsed video chrome keeps the home indicator', () {
     expect(collapsedVideoOverlays, [SystemUiOverlay.bottom]);
   });

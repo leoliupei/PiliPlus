@@ -48,13 +48,22 @@ WindowOrientationLock windowOrientationLock({
   required double width,
   required double height,
   DeviceGravity gravity = DeviceGravity.unknown,
+  bool duoUnfold = false,
 }) {
-  if (enteringTablet) return WindowOrientationLock.landscape;
-  if (duoDisplay(width: width, height: height) == DuoDisplay.inner) {
+  final inner =
+      duoDisplay(width: width, height: height) == DuoDisplay.inner;
+  // Landscape-on-unfold is the book fold. [isTablet] is only the 600pt
+  // breakpoint; an iPad or another foldable still follows the saved switch.
+  if (enteringTablet && (inner || duoUnfold)) {
+    return WindowOrientationLock.landscape;
+  }
+  if (inner) {
     if (gravity == DeviceGravity.turned) return WindowOrientationLock.portrait;
     return WindowOrientationLock.landscape;
   }
-  if (!isTablet && !horizontalScreen) return WindowOrientationLock.portrait;
+  if (!horizontalScreen || (isTablet && !horizontalScreen)) {
+    return WindowOrientationLock.portrait;
+  }
   return WindowOrientationLock.free;
 }
 
@@ -68,8 +77,10 @@ WindowOrientationLock orientationAfterUnfoldSettles({
   required double height,
   required DeviceGravity gravity,
 }) {
-  if (gravity == DeviceGravity.turned &&
-      duoDisplay(width: width, height: height) == DuoDisplay.inner) {
+  if (duoDisplay(width: width, height: height) != DuoDisplay.inner) {
+    return WindowOrientationLock.free;
+  }
+  if (gravity == DeviceGravity.turned) {
     return WindowOrientationLock.portrait;
   }
   return WindowOrientationLock.landscape;

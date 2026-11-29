@@ -16,6 +16,14 @@ const double kIphoneDuoInnerShortestSide = 669;
 const double kIphoneDuoOuterLongestSide = 678;
 const double kIphoneDuoInnerLongestSide = 951;
 
+/// Whether a value saved by the old horizontal-screen getter was a user choice.
+///
+/// `true` is kept: the user turned 横屏适配 on, or a tablet wrote that on its
+/// first launch. `false` and null are the first phone-sized screen, which
+/// includes the Duo cover, and must not wipe a later choice or pin the
+/// inner display.
+bool legacyHorizontalScreenCountsAsUserSet(bool? stored) => stored == true;
+
 /// Whether the wide layout and free rotation should follow this window.
 ///
 /// A tablet-sized window always uses it, so unfolding iPhone Duo is not stuck
@@ -26,8 +34,17 @@ bool useHorizontalLayout({
   required bool userSet,
   required bool storedHorizontalScreen,
   required double shortestSide,
+  double? width,
+  double? height,
 }) {
-  if (shortestSide >= kTabletShortestSide) return true;
+  final duoInner =
+      width != null &&
+      height != null &&
+      shortestSide >= kTabletShortestSide &&
+      duoDisplay(width: width, height: height) == DuoDisplay.inner;
+  // The inner display follows the live window. An iPad or another tablet
+  // keeps the saved switch, which is what main did after the first launch.
+  if (duoInner) return true;
   if (userSet) return storedHorizontalScreen;
   return false;
 }
@@ -77,10 +94,9 @@ const double kLandscapeRelatedColumnMax = 425;
 /// about 285pt.
 const double kLandscapeRelatedColumnMin = 280;
 
-/// Share of the live window for that column when the player ratio would
-/// leave it on [kLandscapeRelatedColumnMin]. 0.42 of the inner landscape
-/// (~951pt) is about 400pt, which fits the tab row. Larger tablets stay
-/// under [kLandscapeRelatedColumnMax].
+/// Share of a Duo inner-landscape window for that column. 0.42 of ~951pt
+/// is about 400pt, which fits the tab row. Other windows keep the old
+/// 280–425pt clamp and do not use this share.
 const double kLandscapeRelatedColumnShare = 0.42;
 
 /// Width of the player column in the landscape video split.
@@ -101,7 +117,14 @@ double landscapeVideoPlayerWidth({
   final player = clampedRatio * maxWidth;
   if (maxWidth < 560) return player;
   final fromRatio = maxWidth - player;
-  final preferred = max(fromRatio, maxWidth * kLandscapeRelatedColumnShare);
+  final innerLandscape =
+      maxWidth >= maxHeight &&
+      duoDisplay(width: maxWidth, height: maxHeight) == DuoDisplay.inner;
+  // Only the Duo inner landscape was sitting on the 280pt floor. iPad and
+  // other large windows keep the remainder clamped to 280–425pt.
+  final preferred = innerLandscape
+      ? max(fromRatio, maxWidth * kLandscapeRelatedColumnShare)
+      : fromRatio;
   final cap = min(kLandscapeRelatedColumnMax, maxWidth / 2);
   final sidebar = preferred < kLandscapeRelatedColumnMin
       ? min(kLandscapeRelatedColumnMin, cap)

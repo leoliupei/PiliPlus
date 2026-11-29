@@ -109,6 +109,14 @@ final duoIslandDepth = DuoIslandDepth();
 /// A later fullscreen [hideSystemBar] still wins, because this returns
 /// without touching the overlays once the status bar is already hidden.
 Future<void> enterDuoVideoPage() async {
+  final size = DeviceUtils.size;
+  if (!shouldCollapseDuoIsland(
+    ios: Platform.isIOS,
+    width: size.width,
+    height: size.height,
+  )) {
+    return;
+  }
   duoIslandDepth.enter();
   await DuoGeometry.collapseIsland();
   if (!duoIslandDepth.collapsed || !_showSystemBar) return;
@@ -123,6 +131,7 @@ Future<void> enterDuoVideoPage() async {
 /// A route pushed on top of the player should get the status bar back even
 /// if fullscreen had hidden it.
 Future<void> leaveDuoVideoPage() async {
+  if (duoIslandDepth.depth == 0) return;
   duoIslandDepth.leave();
   if (duoIslandDepth.collapsed) return;
   await DuoGeometry.restoreIsland();

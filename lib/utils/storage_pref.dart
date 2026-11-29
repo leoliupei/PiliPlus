@@ -646,9 +646,14 @@ abstract final class Pref {
   /// when the user actually changes it; until then the live window decides.
   static void migrateHorizontalScreenSnapshot() {
     if (_setting.get(SettingBoxKey.horizontalScreenUserSet) != null) return;
-    _setting
-      ..delete(SettingBoxKey.horizontalScreen)
-      ..put(SettingBoxKey.horizontalScreenUserSet, false);
+    final stored = _setting.get(SettingBoxKey.horizontalScreen);
+    // Keep a saved `true` so a phone that turned 横屏适配 on stays that way.
+    // Do not delete `false`: that was the Duo cover's first screen, and
+    // [useHorizontalLayout] ignores it until the user toggles the switch.
+    _setting.put(
+      SettingBoxKey.horizontalScreenUserSet,
+      legacyHorizontalScreenCountsAsUserSet(stored is bool ? stored : null),
+    );
   }
 
   static bool get horizontalScreen {
@@ -662,6 +667,8 @@ abstract final class Pref {
         defaultValue: false,
       ),
       shortestSide: DeviceUtils.size.shortestSide,
+      width: DeviceUtils.size.width,
+      height: DeviceUtils.size.height,
     );
   }
 

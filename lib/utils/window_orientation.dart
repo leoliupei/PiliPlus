@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/widgets.dart';
 import 'package:native_device_orientation/native_device_orientation.dart';
 
@@ -26,13 +27,23 @@ class WindowOrientationObserver with WidgetsBindingObserver {
   }
 
   bool _tablet;
+  Size? _phoneSize;
 
   @override
   void didChangeMetrics() {
-    final tablet = DeviceUtils.isTablet;
+    final size = DeviceUtils.size;
+    final tablet = size.shortestSide >= kTabletShortestSide;
+    if (!tablet) _phoneSize = size;
     if (tablet == _tablet) return;
     final wasTablet = _tablet;
     _tablet = tablet;
-    PlPlayerController.syncWindowOrientations(wasTablet: wasTablet);
+    final fromDuoCover =
+        _phoneSize != null &&
+        duoDisplay(width: _phoneSize!.width, height: _phoneSize!.height) ==
+            DuoDisplay.outer;
+    PlPlayerController.syncWindowOrientations(
+      wasTablet: wasTablet,
+      duoUnfold: !wasTablet && fromDuoCover,
+    );
   }
 }
