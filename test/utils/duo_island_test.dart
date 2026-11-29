@@ -18,6 +18,21 @@ void main() {
     expect(collapsedVideoOverlays, [SystemUiOverlay.bottom]);
   });
 
+  test('collapsing the island drops the relocated top inset', () {
+    expect(
+      videoPageTopInset(islandCollapsed: true, viewPaddingTop: 82),
+      0,
+    );
+    expect(
+      videoPageTopInset(islandCollapsed: true, viewPaddingTop: 176),
+      0,
+    );
+    expect(
+      videoPageTopInset(islandCollapsed: false, viewPaddingTop: 54),
+      54,
+    );
+  });
+
   test('a video page pushed on another one keeps the island collapsed', () {
     final depth = DuoIslandDepth();
     depth.enter();

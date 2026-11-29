@@ -31,10 +31,30 @@ import UIKit
 @objc(PiliFlutterViewController)
 final class PiliFlutterViewController: FlutterViewController {
   static var collapseVerticalBar = false
+  private var adjustingSafeArea = false
 
   @available(iOS 27.1, *)
   override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
     Self.collapseVerticalBar ? .disabled : .automatic
+  }
+
+  /// The disabled vertical bar comes back as a top safe-area inset. Hiding
+  /// the status bar does not clear it, which leaves an empty band above the
+  /// video toolbar. Cancel that top inset while the island is collapsed.
+  func applyCollapsedSafeArea() {
+    let systemTop = view.safeAreaInsets.top - additionalSafeAreaInsets.top
+    let target: CGFloat = Self.collapseVerticalBar ? -systemTop : 0
+    guard additionalSafeAreaInsets.top != target else { return }
+    additionalSafeAreaInsets.top = target
+  }
+
+  override func viewSafeAreaInsetsDidChange() {
+    if !adjustingSafeArea {
+      adjustingSafeArea = true
+      applyCollapsedSafeArea()
+      adjustingSafeArea = false
+    }
+    super.viewSafeAreaInsetsDidChange()
   }
 }
 
@@ -106,7 +126,9 @@ final class DuoOrientation: NSObject, FlutterPlugin {
     guard #available(iOS 27.1, *) else { return }
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     for scene in scenes {
-      scene.keyWindow?.rootViewController?.setNeedsUpdateOfVerticalBarConfiguration()
+      let controller = scene.keyWindow?.rootViewController
+      (controller as? PiliFlutterViewController)?.applyCollapsedSafeArea()
+      controller?.setNeedsUpdateOfVerticalBarConfiguration()
     }
   }
 }

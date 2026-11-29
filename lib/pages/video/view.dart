@@ -58,6 +58,7 @@ import 'package:PiliPlus/services/service_locator.dart';
 import 'package:PiliPlus/services/shutdown_timer_service.dart'
     show shutdownTimerService;
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/duo_island.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -461,7 +462,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void _holdDuoIsland() {
     if (_duoIslandHeld) return;
     _duoIslandHeld = true;
-    unawaited(enterDuoVideoPage());
+    unawaited(
+      enterDuoVideoPage().whenComplete(() {
+        if (mounted) setState(_syncPadding);
+      }),
+    );
   }
 
   void _releaseDuoIsland() {
@@ -471,9 +476,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   void _syncPadding() {
-    padding = videoDetailController.removeSafeArea
-        ? .zero
-        : MediaQuery.viewPaddingOf(context);
+    if (videoDetailController.removeSafeArea) {
+      padding = .zero;
+      return;
+    }
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    padding = viewPadding.copyWith(
+      top: videoPageTopInset(
+        islandCollapsed: duoIslandDepth.collapsed,
+        viewPaddingTop: viewPadding.top,
+      ),
+    );
   }
 
   @override
