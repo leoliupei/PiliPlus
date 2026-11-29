@@ -40,10 +40,11 @@ final class PiliFlutterViewController: FlutterViewController {
 
   /// The disabled vertical bar comes back as a top safe-area inset. Hiding
   /// the status bar does not clear it, which leaves an empty band above the
-  /// video toolbar. Cancel that top inset while the island is collapsed.
+  /// video toolbar. A normal status bar or sensor housing stays. Anything
+  /// taller is that band, and is cancelled while the island is collapsed.
   func applyCollapsedSafeArea() {
     let systemTop = view.safeAreaInsets.top - additionalSafeAreaInsets.top
-    let target: CGFloat = Self.collapseVerticalBar ? -systemTop : 0
+    let target: CGFloat = Self.collapseVerticalBar && systemTop > 70 ? -systemTop : 0
     guard additionalSafeAreaInsets.top != target else { return }
     additionalSafeAreaInsets.top = target
   }

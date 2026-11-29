@@ -18,7 +18,7 @@ void main() {
     expect(collapsedVideoOverlays, [SystemUiOverlay.bottom]);
   });
 
-  test('collapsing the island drops the relocated top inset', () {
+  test('collapsing the island drops only the oversized top inset', () {
     expect(
       videoPageTopInset(islandCollapsed: true, viewPaddingTop: 82),
       0,
@@ -28,8 +28,12 @@ void main() {
       0,
     );
     expect(
-      videoPageTopInset(islandCollapsed: false, viewPaddingTop: 54),
-      54,
+      videoPageTopInset(islandCollapsed: true, viewPaddingTop: 59),
+      59,
+    );
+    expect(
+      videoPageTopInset(islandCollapsed: false, viewPaddingTop: 176),
+      176,
     );
   });
 

@@ -21,17 +21,24 @@ DuoIslandRequest duoIslandRequest({required bool videoPageVisible}) =>
 /// immersiveSticky, which also hides the home indicator.
 const List<SystemUiOverlay> collapsedVideoOverlays = [SystemUiOverlay.bottom];
 
+/// Taller than a status bar or a top sensor housing. iPhone notches and the
+/// Dynamic Island stay under this. The Duo column, once moved to the top,
+/// is larger.
+const double kNormalTopInset = 70;
+
 /// Top spacer for the video page.
 ///
 /// `preferredVerticalBarBehavior = disabled` moves the trailing column to
 /// the top safe area. Hiding the status bar removes the clock and leaves
 /// that inset behind, so the page would keep an empty band above the
-/// toolbar. The status bar is hidden in the collapsed state, and the
-/// outer display has no top camera, so the band is not a real inset.
+/// toolbar. A normal top inset is kept. The oversized band is not.
 double videoPageTopInset({
   required bool islandCollapsed,
   required double viewPaddingTop,
-}) => islandCollapsed ? 0.0 : viewPaddingTop;
+}) {
+  if (islandCollapsed && viewPaddingTop > kNormalTopInset) return 0.0;
+  return viewPaddingTop;
+}
 
 /// Video pages can sit on top of each other. The island stays collapsed
 /// until the last one leaves.
