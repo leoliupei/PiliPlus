@@ -1,5 +1,4 @@
 import 'package:PiliPlus/common/widgets/view_safe_area.dart';
-import 'package:PiliPlus/utils/duo_occlusion.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AppBarAni extends StatelessWidget {
@@ -61,7 +60,6 @@ class AppBarAni extends StatelessWidget {
             : ViewSafeArea(
                 left: isFullScreen,
                 right: isFullScreen,
-                extra: DuoOcclusion.current,
                 child: child,
               ),
       ),

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
+import 'package:PiliPlus/utils/duo_island.dart';
 import 'package:flutter/services.dart'
     show
         DeviceOrientation,
@@ -89,12 +90,44 @@ abstract final class DuoGeometry {
 
   static Future<void> requestPortrait() => _invoke('portrait');
 
+  static Future<void> collapseIsland() => _invoke('collapseIsland');
+
+  static Future<void> restoreIsland() => _invoke('restoreIsland');
+
   static Future<void> _invoke(String method) async {
     if (!Platform.isIOS) return;
     try {
       await _channel.invokeMethod<void>(method);
     } catch (_) {}
   }
+}
+
+final duoIslandDepth = DuoIslandDepth();
+
+/// Disables the Duo vertical status bar and hides the top status bar.
+///
+/// A later fullscreen [hideSystemBar] still wins, because this returns
+/// without touching the overlays once the status bar is already hidden.
+Future<void> enterDuoVideoPage() async {
+  duoIslandDepth.enter();
+  await DuoGeometry.collapseIsland();
+  if (!duoIslandDepth.collapsed || !_showSystemBar) return;
+  await SystemChrome.setEnabledSystemUIMode(
+    .manual,
+    overlays: collapsedVideoOverlays,
+  );
+}
+
+/// Restores the system bar when the last video page leaves.
+///
+/// A route pushed on top of the player should get the status bar back even
+/// if fullscreen had hidden it.
+Future<void> leaveDuoVideoPage() async {
+  duoIslandDepth.leave();
+  if (duoIslandDepth.collapsed) return;
+  await DuoGeometry.restoreIsland();
+  _showSystemBar = true;
+  await SystemChrome.setEnabledSystemUIMode(.edgeToEdge);
 }
 
 bool _showSystemBar = true;
@@ -113,6 +146,12 @@ Future<void>? showSystemBar() {
     return null;
   }
   _showSystemBar = true;
+  if (duoIslandDepth.collapsed && Platform.isIOS) {
+    return SystemChrome.setEnabledSystemUIMode(
+      .manual,
+      overlays: collapsedVideoOverlays,
+    );
+  }
   return SystemChrome.setEnabledSystemUIMode(
     Platform.isAndroid && DeviceUtils.sdkInt < 29 ? .manual : .edgeToEdge,
     overlays: SystemUiOverlay.values,
