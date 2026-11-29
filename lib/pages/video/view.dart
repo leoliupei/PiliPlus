@@ -126,7 +126,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
-  bool _duoIslandHeld = false;
+  VerticalBarHold? _verticalBarHold;
   bool _keepIslandCollapsed = true;
   Animation<double>? _duoEntering;
   Animation<double>? _duoCovered;
@@ -516,19 +516,21 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   void _holdDuoIsland() {
-    if (_duoIslandHeld) return;
-    _duoIslandHeld = true;
+    if (_verticalBarHold != null) return;
+    final hold = VerticalBarHold();
+    _verticalBarHold = hold;
     unawaited(
-      enterDuoVideoPage().whenComplete(() {
+      hold.acquire().whenComplete(() {
         if (mounted) setState(_syncPadding);
       }),
     );
   }
 
   void _releaseDuoIsland() {
-    if (!_duoIslandHeld) return;
-    _duoIslandHeld = false;
-    unawaited(leaveDuoVideoPage());
+    final hold = _verticalBarHold;
+    if (hold == null) return;
+    _verticalBarHold = null;
+    unawaited(hold.release());
   }
 
   void _syncPadding() {

@@ -1,53 +1,57 @@
-import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/animation.dart' show AnimationStatus;
 import 'package:flutter/services.dart' show SystemUiOverlay;
 
-/// What the video page asks iOS to do with the Duo trailing status island.
+/// What the video page asks iOS to do with a vertical status bar.
 ///
-/// iOS 27.1 `preferredVerticalBarBehavior = disabled` moves the status bar
-/// back to the top and removes the trailing inset. `prefersStatusBarHidden`
-/// then hides that top bar, which is the full-width player with no clock.
-/// Hiding the status bar alone leaves the empty side column.
+/// iOS 27.1 `preferredVerticalBarBehavior = disabled` moves that bar back to
+/// the top and removes the trailing inset. `prefersStatusBarHidden` then
+/// hides that top bar. Hiding the status bar alone leaves the empty side
+/// column. Windows with no vertical bar stay on [DuoIslandRequest.automatic].
 enum DuoIslandRequest {
-  /// System default. Cover and inner landscape keep the vertical bar.
+  /// System default.
   automatic,
 
-  /// Video page. No trailing island and no top status bar.
+  /// Video page, once a vertical bar is actually present.
   collapsed,
 }
 
 DuoIslandRequest duoIslandRequest({required bool videoPageVisible}) =>
     videoPageVisible ? .collapsed : .automatic;
 
-/// Collapse the vertical bar only on an iPhone Duo window.
+/// Where iOS 27.1 places the vertical bar, from `UITraitCollection.verticalBarEdge`.
 ///
-/// The video page calls this for every platform. A normal iPhone, iPad, or
-/// Android phone does not match [duoDisplay], so the status bar and insets
-/// stay as they were.
-bool shouldCollapseDuoIsland({
-  required bool ios,
-  required double width,
-  required double height,
-}) {
-  if (!ios) return false;
-  return duoDisplay(width: width, height: height) != null;
-}
+/// [VerticalBarEdge.unspecified] is a window where the system never places
+/// one: a normal iPhone, an iPad, Android, or an OS without the API.
+enum VerticalBarEdge { unspecified, leading, trailing }
+
+VerticalBarEdge verticalBarEdgeFrom(String? name) => switch (name) {
+  'leading' => VerticalBarEdge.leading,
+  'trailing' => VerticalBarEdge.trailing,
+  _ => VerticalBarEdge.unspecified,
+};
+
+/// Collapse the vertical bar only when this window actually has one.
+///
+/// The video page asks on every platform. The native query returns
+/// [VerticalBarEdge.unspecified] when the API is missing or the trait is
+/// unspecified, and the caller then leaves the status bar and insets alone.
+bool shouldCollapseVerticalBar(VerticalBarEdge edge) =>
+    edge == VerticalBarEdge.leading || edge == VerticalBarEdge.trailing;
 
 /// Home indicator stays. The status bar does not. Fullscreen uses
 /// immersiveSticky, which also hides the home indicator.
 const List<SystemUiOverlay> collapsedVideoOverlays = [SystemUiOverlay.bottom];
 
 /// Taller than a status bar or a top sensor housing. iPhone notches and the
-/// Dynamic Island stay under this. The Duo column, once moved to the top,
-/// is larger.
+/// Dynamic Island stay under this. A vertical bar moved onto the top is taller.
 const double kNormalTopInset = 70;
 
 /// Top spacer for the video page.
 ///
-/// `preferredVerticalBarBehavior = disabled` moves the trailing column to
-/// the top safe area. Hiding the status bar removes the clock and leaves
-/// that inset behind, so the page would keep an empty band above the
-/// toolbar. A normal top inset is kept. The oversized band is not.
+/// Disabling the vertical bar moves it into the top safe area. Hiding the
+/// status bar removes the clock and leaves that inset behind. [islandCollapsed]
+/// is true only after that opt-out, so a large top inset on any other window
+/// is kept, and a normal notch or Dynamic Island height is kept too.
 double videoPageTopInset({
   required bool islandCollapsed,
   required double viewPaddingTop,
@@ -57,9 +61,8 @@ double videoPageTopInset({
 }
 
 /// The vertical bar is a window setting. Collapsing it while the push
-/// animation is still running also widens the page underneath, so the home
-/// page jumps to full width. Wait until this route has finished entering
-/// and nothing else covers it.
+/// animation is still running also widens the page underneath. Wait until
+/// this route has finished entering and nothing else covers it.
 bool duoIslandRouteSettled({
   required AnimationStatus? entering,
   required AnimationStatus? coveredByNext,
@@ -69,7 +72,7 @@ bool duoIslandRouteSettled({
   return entered && uncovered;
 }
 
-/// Video pages can sit on top of each other. The island stays collapsed
+/// Video pages can sit on top of each other. The bar stays collapsed
 /// until the last one leaves.
 int nextDuoIslandDepth(int depth, {required bool enter}) =>
     enter ? depth + 1 : (depth > 0 ? depth - 1 : 0);

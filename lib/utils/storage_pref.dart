@@ -648,8 +648,9 @@ abstract final class Pref {
     if (_setting.get(SettingBoxKey.horizontalScreenUserSet) != null) return;
     final stored = _setting.get(SettingBoxKey.horizontalScreen);
     // Keep a saved `true` so a phone that turned 横屏适配 on stays that way.
-    // Do not delete `false`: that was the Duo cover's first screen, and
-    // [useHorizontalLayout] ignores it until the user toggles the switch.
+    // A stored `false` is the first phone-sized screen. [useHorizontalLayout]
+    // ignores it until the user toggles the switch, so it does not pin an
+    // open book fold.
     _setting.put(
       SettingBoxKey.horizontalScreenUserSet,
       legacyHorizontalScreenCountsAsUserSet(stored is bool ? stored : null),
@@ -657,6 +658,7 @@ abstract final class Pref {
   }
 
   static bool get horizontalScreen {
+    final shortestSide = DeviceUtils.size.shortestSide;
     return useHorizontalLayout(
       userSet: _setting.get(
         SettingBoxKey.horizontalScreenUserSet,
@@ -666,9 +668,8 @@ abstract final class Pref {
         SettingBoxKey.horizontalScreen,
         defaultValue: false,
       ),
-      shortestSide: DeviceUtils.size.shortestSide,
-      width: DeviceUtils.size.width,
-      height: DeviceUtils.size.height,
+      shortestSide: shortestSide,
+      bookFoldOpen: bookFoldSession.appliesTo(shortestSide: shortestSide),
     );
   }
 

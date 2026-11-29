@@ -57,6 +57,15 @@ final class PiliFlutterViewController: FlutterViewController {
     }
     super.viewSafeAreaInsetsDidChange()
   }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    guard #available(iOS 27.1, *) else { return }
+    let interaction = UIHingeInteraction { _, update in
+      DuoOrientation.publishHinge(update.hinge?.status == .fullyOpen)
+    }
+    view.addInteraction(interaction)
+  }
 }
 
 /// Asks UIKit for a landscape or portrait window again.
@@ -66,13 +75,23 @@ final class PiliFlutterViewController: FlutterViewController {
 /// is still portrait, so a dropped request has to be sent again without
 /// adding portrait to the mask.
 final class DuoOrientation: NSObject, FlutterPlugin {
+  private static var channel: FlutterMethodChannel?
+  /// Fully open hinge. Hardware with no hinge, and a closed cover, stay false.
+  static var hingeFullyOpen = false
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "com.example.piliplus/duo_orientation",
       binaryMessenger: registrar.messenger()
     )
+    Self.channel = channel
     let instance = DuoOrientation()
     registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  static func publishHinge(_ open: Bool) {
+    hingeFullyOpen = open
+    channel?.invokeMethod("hinge", arguments: open)
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -86,6 +105,12 @@ final class DuoOrientation: NSObject, FlutterPlugin {
       PiliFlutterViewController.collapseVerticalBar = false
       Self.updateVerticalBar()
       result(nil)
+      return
+    case "verticalBarEdge":
+      result(Self.verticalBarEdge())
+      return
+    case "hingeFullyOpen":
+      result(Self.hingeFullyOpen)
       return
     default:
       break
@@ -120,7 +145,28 @@ final class DuoOrientation: NSObject, FlutterPlugin {
     result(nil)
   }
 
-  /// iOS 27.1 removes the trailing status column when this returns `.disabled`.
+  /// `verticalBarEdge` is leading or trailing only where the system places a
+  /// vertical bar. Unspecified covers a normal iPhone, an iPad, and iOS
+  /// before 27.1, which has no such API.
+  private static func verticalBarEdge() -> String {
+    guard #available(iOS 27.1, *) else { return "unspecified" }
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    for scene in scenes {
+      let edge = scene.keyWindow?.rootViewController?.traitCollection.verticalBarEdge
+        ?? .unspecified
+      switch edge {
+      case .leading:
+        return "leading"
+      case .trailing:
+        return "trailing"
+      default:
+        break
+      }
+    }
+    return "unspecified"
+  }
+
+  /// iOS 27.1 removes the side status column when this returns `.disabled`.
   /// Hiding the status bar does not; that only clears the clock and leaves
   /// the empty column. Below 27.1 there is no vertical bar to collapse.
   private static func updateVerticalBar() {

@@ -76,15 +76,14 @@ void main() {
     );
   });
 
-  test('the first and second unfold from the portrait cover request landscape', () {
+  test('the first and second unfold of a book fold request landscape', () {
     for (var unfold = 1; unfold <= 2; unfold++) {
       expect(
         windowOrientationLock(
           horizontalScreen: true,
           isTablet: true,
           enteringTablet: true,
-          width: 951,
-          height: 669,
+          bookFold: true,
         ),
         WindowOrientationLock.landscape,
         reason: 'unfold $unfold',
@@ -95,23 +94,21 @@ void main() {
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: true,
-        width: 669,
-        height: 951,
         gravity: DeviceGravity.upright,
+        bookFold: true,
       ),
       WindowOrientationLock.landscape,
     );
   });
 
-  test('an upright inner display stays landscape, including a portrait window', () {
+  test('an upright book fold stays landscape', () {
     expect(
       windowOrientationLock(
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: false,
-        width: 669,
-        height: 951,
         gravity: DeviceGravity.upright,
+        bookFold: true,
       ),
       WindowOrientationLock.landscape,
     );
@@ -120,62 +117,62 @@ void main() {
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: false,
-        width: 951,
-        height: 669,
-        gravity: DeviceGravity.upright,
+        gravity: DeviceGravity.unknown,
+        bookFold: true,
       ),
       WindowOrientationLock.landscape,
     );
     expect(
       orientationAfterUnfoldSettles(
-        width: 669,
-        height: 951,
+        bookFold: true,
         gravity: DeviceGravity.upright,
       ),
       WindowOrientationLock.landscape,
     );
   });
 
-  test('turning the open phone puts the inner display in portrait', () {
+  test('turning the open book puts the window in portrait', () {
     expect(
       windowOrientationLock(
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: false,
-        width: 951,
-        height: 669,
         gravity: DeviceGravity.turned,
+        bookFold: true,
       ),
       WindowOrientationLock.portrait,
     );
     expect(
       orientationAfterUnfoldSettles(
-        width: 951,
-        height: 669,
+        bookFold: true,
         gravity: DeviceGravity.turned,
       ),
       WindowOrientationLock.portrait,
     );
   });
 
-  test('crossing 600pt on an iPad does not lock landscape', () {
+  test(
+    'the unfold itself stays landscape even if gravity is already turned',
+    () {
+      expect(
+        windowOrientationLock(
+          horizontalScreen: true,
+          isTablet: true,
+          enteringTablet: true,
+          gravity: DeviceGravity.turned,
+          bookFold: true,
+        ),
+        WindowOrientationLock.landscape,
+      );
+    },
+  );
+
+  test('crossing 600pt without a book fold does not lock landscape', () {
     expect(
       windowOrientationLock(
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: true,
-        width: 1024,
-        height: 768,
-      ),
-      WindowOrientationLock.free,
-    );
-    expect(
-      windowOrientationLock(
-        horizontalScreen: true,
-        isTablet: true,
-        enteringTablet: true,
-        width: 800,
-        height: 1280,
       ),
       WindowOrientationLock.free,
     );
@@ -184,15 +181,12 @@ void main() {
         horizontalScreen: false,
         isTablet: true,
         enteringTablet: true,
-        width: 800,
-        height: 1280,
       ),
       WindowOrientationLock.portrait,
     );
     expect(
       orientationAfterUnfoldSettles(
-        width: 1024,
-        height: 768,
+        bookFold: false,
         gravity: DeviceGravity.upright,
       ),
       WindowOrientationLock.free,
@@ -205,18 +199,6 @@ void main() {
         horizontalScreen: false,
         isTablet: false,
         enteringTablet: false,
-        width: 402,
-        height: 874,
-      ),
-      WindowOrientationLock.portrait,
-    );
-    expect(
-      windowOrientationLock(
-        horizontalScreen: false,
-        isTablet: false,
-        enteringTablet: false,
-        width: 874,
-        height: 402,
       ),
       WindowOrientationLock.portrait,
     );
@@ -225,8 +207,6 @@ void main() {
         horizontalScreen: true,
         isTablet: false,
         enteringTablet: false,
-        width: 412,
-        height: 915,
       ),
       WindowOrientationLock.free,
     );
@@ -238,8 +218,6 @@ void main() {
         horizontalScreen: true,
         isTablet: true,
         enteringTablet: false,
-        width: 1024,
-        height: 768,
         gravity: DeviceGravity.upright,
       ),
       WindowOrientationLock.free,
@@ -252,8 +230,6 @@ void main() {
         horizontalScreen: false,
         isTablet: false,
         enteringTablet: false,
-        width: 466,
-        height: 678,
       ),
       WindowOrientationLock.portrait,
     );
@@ -265,8 +241,6 @@ void main() {
         horizontalScreen: true,
         isTablet: false,
         enteringTablet: false,
-        width: 466,
-        height: 678,
       ),
       WindowOrientationLock.free,
     );

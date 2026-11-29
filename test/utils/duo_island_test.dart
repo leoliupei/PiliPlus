@@ -4,7 +4,7 @@ import 'package:flutter/services.dart' show SystemUiOverlay;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the video page collapses the Duo island and other pages do not', () {
+  test('the video page asks to collapse and other pages do not', () {
     expect(
       duoIslandRequest(videoPageVisible: true),
       DuoIslandRequest.collapsed,
@@ -15,31 +15,14 @@ void main() {
     );
   });
 
-  test('only an iPhone Duo window collapses the vertical bar', () {
-    expect(
-      shouldCollapseDuoIsland(ios: true, width: 951, height: 669),
-      isTrue,
-    );
-    expect(
-      shouldCollapseDuoIsland(ios: true, width: 466, height: 678),
-      isTrue,
-    );
-    expect(
-      shouldCollapseDuoIsland(ios: true, width: 402, height: 874),
-      isFalse,
-    );
-    expect(
-      shouldCollapseDuoIsland(ios: true, width: 1024, height: 768),
-      isFalse,
-    );
-    expect(
-      shouldCollapseDuoIsland(ios: false, width: 951, height: 669),
-      isFalse,
-    );
-    expect(
-      shouldCollapseDuoIsland(ios: false, width: 412, height: 915),
-      isFalse,
-    );
+  test('a vertical bar collapses only when the system places one', () {
+    expect(shouldCollapseVerticalBar(VerticalBarEdge.leading), isTrue);
+    expect(shouldCollapseVerticalBar(VerticalBarEdge.trailing), isTrue);
+    expect(shouldCollapseVerticalBar(VerticalBarEdge.unspecified), isFalse);
+    expect(verticalBarEdgeFrom('leading'), VerticalBarEdge.leading);
+    expect(verticalBarEdgeFrom('trailing'), VerticalBarEdge.trailing);
+    expect(verticalBarEdgeFrom(null), VerticalBarEdge.unspecified);
+    expect(verticalBarEdgeFrom('none'), VerticalBarEdge.unspecified);
     expect(
       videoPageTopInset(islandCollapsed: false, viewPaddingTop: 176),
       176,
@@ -50,7 +33,7 @@ void main() {
     expect(collapsedVideoOverlays, [SystemUiOverlay.bottom]);
   });
 
-  test('collapsing the island drops only the oversized top inset', () {
+  test('collapsing the bar drops only the oversized top inset', () {
     expect(
       videoPageTopInset(islandCollapsed: true, viewPaddingTop: 82),
       0,
@@ -67,9 +50,13 @@ void main() {
       videoPageTopInset(islandCollapsed: false, viewPaddingTop: 176),
       176,
     );
+    expect(
+      videoPageTopInset(islandCollapsed: false, viewPaddingTop: 47),
+      47,
+    );
   });
 
-  test('the island stays up until the video page covers the previous one', () {
+  test('the bar stays up until the video page covers the previous one', () {
     expect(
       duoIslandRouteSettled(
         entering: AnimationStatus.forward,
@@ -100,7 +87,7 @@ void main() {
     );
   });
 
-  test('a video page pushed on another one keeps the island collapsed', () {
+  test('a video page pushed on another one keeps the bar collapsed', () {
     final depth = DuoIslandDepth()
       ..enter()
       ..enter();

@@ -3,7 +3,6 @@ import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
 import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/sliver/sliver_constrained_cross_axis.dart';
 import 'package:PiliPlus/utils/global_data.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/grid.dart';
 import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
@@ -93,13 +92,10 @@ class SliverSimpleGridDelegateWithMaxCrossAxisExtent_
       return crossAxisCount!;
     }
     this.crossAxisExtent = crossAxisExtent;
-    final window = DeviceUtils.size;
     crossAxisCount = gridColumnCount(
       crossAxisExtent: crossAxisExtent,
       maxCrossAxisExtent: maxCrossAxisExtent,
       crossAxisSpacing: crossAxisSpacing,
-      windowWidth: window.width,
-      windowHeight: window.height,
     );
     return crossAxisCount!;
   }

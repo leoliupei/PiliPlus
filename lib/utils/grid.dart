@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:PiliPlus/common/skeleton/video_card_h.dart';
 import 'package:PiliPlus/common/sliver_single_child_delegate.dart';
-import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/rendering.dart';
@@ -99,13 +98,10 @@ class SliverGridDelegateWithExtentAndRatio extends SliverGridDelegate {
     crossAxisExtentCache = constraints.crossAxisExtent;
     // Ensure a minimum count of 1, can be zero and result in an infinite extent
     // below when the window size is 0.
-    final window = DeviceUtils.size;
     final crossAxisCount = gridColumnCount(
       crossAxisExtent: constraints.crossAxisExtent,
       maxCrossAxisExtent: maxCrossAxisExtent,
       crossAxisSpacing: crossAxisSpacing,
-      windowWidth: window.width,
-      windowHeight: window.height,
     );
     final double usableCrossAxisExtent = max(
       0.0,
@@ -206,13 +202,10 @@ class SliverGridDelegateWithMaxCrossAxisExtent extends SliverGridDelegate {
     crossAxisExtentCache = constraints.crossAxisExtent;
     // Ensure a minimum count of 1, can be zero and result in an infinite extent
     // below when the window size is 0.
-    final window = DeviceUtils.size;
     final crossAxisCount = gridColumnCount(
       crossAxisExtent: constraints.crossAxisExtent,
       maxCrossAxisExtent: maxCrossAxisExtent,
       crossAxisSpacing: crossAxisSpacing,
-      windowWidth: window.width,
-      windowHeight: window.height,
     );
     final double usableCrossAxisExtent = max(
       0.0,

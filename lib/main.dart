@@ -118,6 +118,7 @@ void main() async {
 
   if (PlatformUtils.isMobile) {
     if (Platform.isAndroid) MaxScreenSize.init();
+    await primeBookFold();
     await Future.wait([
       ?PlPlayerController.syncWindowOrientations(),
       setupServiceLocator(),

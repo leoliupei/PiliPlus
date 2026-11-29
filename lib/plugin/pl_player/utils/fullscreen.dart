@@ -8,6 +8,7 @@ import 'package:flutter/services.dart'
     show
         DeviceOrientation,
         MethodChannel,
+        MethodCall,
         SystemChrome,
         SystemUiOverlay;
 
@@ -82,9 +83,11 @@ Future<void>? fullMode() {
   );
 }
 
-/// Repeats the window geometry request Flutter skips when the mask matches.
+/// Repeats the window geometry request Flutter skips when the mask matches,
+/// and reads whether this window has a vertical status bar.
 abstract final class DuoGeometry {
   static const _channel = MethodChannel('com.example.piliplus/duo_orientation');
+  static void Function(bool open)? _onHinge;
 
   static Future<void> requestLandscape() => _invoke('landscape');
 
@@ -93,6 +96,40 @@ abstract final class DuoGeometry {
   static Future<void> collapseIsland() => _invoke('collapseIsland');
 
   static Future<void> restoreIsland() => _invoke('restoreIsland');
+
+  /// `leading` or `trailing` when iOS 27.1 is placing a vertical bar.
+  /// Anything else, including a missing plugin, is unspecified.
+  static Future<VerticalBarEdge> verticalBarEdge() async {
+    if (!Platform.isIOS) return VerticalBarEdge.unspecified;
+    try {
+      final name = await _channel.invokeMethod<String>('verticalBarEdge');
+      return verticalBarEdgeFrom(name);
+    } catch (_) {
+      return VerticalBarEdge.unspecified;
+    }
+  }
+
+  /// Fully open hinge. False on Android and on hardware with no hinge.
+  static Future<bool> hingeFullyOpen() async {
+    if (!Platform.isIOS) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hingeFullyOpen') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Native calls `hinge` when the hinge opens or closes. The query covers
+  /// the value that arrived before this handler was set.
+  static void bindHinge(void Function(bool open) onChanged) {
+    _onHinge = onChanged;
+    _channel.setMethodCallHandler(_onPlatformCall);
+    unawaited(hingeFullyOpen().then(onChanged));
+  }
+
+  static Future<void> _onPlatformCall(MethodCall call) async {
+    if (call.method == 'hinge') _onHinge?.call(call.arguments == true);
+  }
 
   static Future<void> _invoke(String method) async {
     if (!Platform.isIOS) return;
@@ -104,39 +141,48 @@ abstract final class DuoGeometry {
 
 final duoIslandDepth = DuoIslandDepth();
 
-/// Disables the Duo vertical status bar and hides the top status bar.
+/// One video route's hold on the vertical bar.
 ///
-/// A later fullscreen [hideSystemBar] still wins, because this returns
-/// without touching the overlays once the status bar is already hidden.
-Future<void> enterDuoVideoPage() async {
-  final size = DeviceUtils.size;
-  if (!shouldCollapseDuoIsland(
-    ios: Platform.isIOS,
-    width: size.width,
-    height: size.height,
-  )) {
-    return;
-  }
-  duoIslandDepth.enter();
-  await DuoGeometry.collapseIsland();
-  if (!duoIslandDepth.collapsed || !_showSystemBar) return;
-  await SystemChrome.setEnabledSystemUIMode(
-    .manual,
-    overlays: collapsedVideoOverlays,
-  );
-}
+/// The edge query is async. Releasing the route before it returns must not
+/// decrement a hold that was never taken, and must not collapse after the
+/// route has gone.
+final class VerticalBarHold {
+  var _cancelled = false;
+  var _entered = false;
 
-/// Restores the system bar when the last video page leaves.
-///
-/// A route pushed on top of the player should get the status bar back even
-/// if fullscreen had hidden it.
-Future<void> leaveDuoVideoPage() async {
-  if (duoIslandDepth.depth == 0) return;
-  duoIslandDepth.leave();
-  if (duoIslandDepth.collapsed) return;
-  await DuoGeometry.restoreIsland();
-  _showSystemBar = true;
-  await SystemChrome.setEnabledSystemUIMode(.edgeToEdge);
+  Future<void> acquire() async {
+    final edge = await DuoGeometry.verticalBarEdge();
+    if (_cancelled || !shouldCollapseVerticalBar(edge)) return;
+    _entered = true;
+    duoIslandDepth.enter();
+    await DuoGeometry.collapseIsland();
+    if (_cancelled) {
+      await _leave();
+      return;
+    }
+    if (!duoIslandDepth.collapsed || !_showSystemBar) return;
+    await SystemChrome.setEnabledSystemUIMode(
+      .manual,
+      overlays: collapsedVideoOverlays,
+    );
+  }
+
+  Future<void> release() async {
+    if (_cancelled) return;
+    _cancelled = true;
+    if (!_entered) return;
+    await _leave();
+  }
+
+  Future<void> _leave() async {
+    if (!_entered) return;
+    _entered = false;
+    duoIslandDepth.leave();
+    if (duoIslandDepth.collapsed) return;
+    await DuoGeometry.restoreIsland();
+    _showSystemBar = true;
+    await SystemChrome.setEnabledSystemUIMode(.edgeToEdge);
+  }
 }
 
 bool _showSystemBar = true;

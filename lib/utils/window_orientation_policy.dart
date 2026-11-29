@@ -1,12 +1,11 @@
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
-import 'package:PiliPlus/utils/window_layout.dart';
 import 'package:flutter/services.dart' show DeviceOrientation;
 
-/// How gravity sits on the open inner display.
+/// How gravity sits on an open book-fold display.
 ///
 /// Upright is the same hold as the portrait cover: the hinge is vertical and
-/// the inner screen is wider than tall. Turned means the user rotated the
-/// open phone so gravity runs along that long edge.
+/// the open screen is wider than tall. Turned means the user rotated the
+/// open device so gravity runs along that long edge.
 enum DeviceGravity { upright, turned, unknown }
 
 DeviceGravity deviceGravityFrom(DeviceOrientation orientation) {
@@ -18,48 +17,41 @@ DeviceGravity deviceGravityFrom(DeviceOrientation orientation) {
 
 /// How the current window should lock orientation.
 enum WindowOrientationLock {
-  /// Portrait only. The phone cover, unless「横屏适配」is on.
+  /// Portrait only. A phone window, unless「横屏适配」is on.
   portrait,
 
-  /// Both landscapes and not portrait. The unfold from the portrait cover.
+  /// Both landscapes and not portrait.
   ///
-  /// Opening the cover roughly doubles the width (466×678 → 951×669), so the
-  /// inner display is landscape while the phone is still held upright.
-  /// Asking for every orientation at that moment lets UIKit pick portrait on
-  /// a later unfold, which is a 90 degree turn. A landscape mask cannot.
+  /// Opening a book fold from a phone-portrait window roughly doubles the
+  /// width, so the new display is landscape while the device is still held
+  /// upright. A mask that also contains portrait lets the system pick
+  /// portrait on a later unfold.
   landscape,
 
-  /// Portrait and both landscapes. An already-open tablet, so the inner
-  /// display can be turned to portrait, and a phone that opted into rotation.
+  /// Portrait and both landscapes. A tablet that is not a book fold, and a
+  /// phone that opted into rotation.
   free,
 }
 
 /// Picks the orientation mask for this window.
 ///
-/// [enteringTablet] is the unfold itself. The first and the second unfold
-/// both request landscape, including when the window is still portrait
-/// (669×951). That size is the interface turned 90 degrees, not the book
-/// fold. An open inner display stays landscape while [gravity] is upright.
-/// It becomes portrait only after the user turns the open phone.
+/// [bookFold] is the geometry (or a fully open hinge), not a size band and
+/// not the 600pt breakpoint by itself. The unfold requests landscape even
+/// when the new window is still taller than wide: that report is the open
+/// display turned 90 degrees. Afterwards the hold stays landscape while
+/// [gravity] is upright, and becomes portrait only after the user turns it.
 WindowOrientationLock windowOrientationLock({
   required bool horizontalScreen,
   required bool isTablet,
   required bool enteringTablet,
-  required double width,
-  required double height,
   DeviceGravity gravity = DeviceGravity.unknown,
-  bool duoUnfold = false,
+  bool bookFold = false,
 }) {
-  final inner =
-      duoDisplay(width: width, height: height) == DuoDisplay.inner;
-  // Landscape-on-unfold is the book fold. [isTablet] is only the 600pt
-  // breakpoint; an iPad or another foldable still follows the saved switch.
-  if (enteringTablet && (inner || duoUnfold)) {
-    return WindowOrientationLock.landscape;
-  }
-  if (inner) {
-    if (gravity == DeviceGravity.turned) return WindowOrientationLock.portrait;
-    return WindowOrientationLock.landscape;
+  if (bookFold) {
+    if (enteringTablet || gravity != DeviceGravity.turned) {
+      return WindowOrientationLock.landscape;
+    }
+    return WindowOrientationLock.portrait;
   }
   if (!horizontalScreen || (isTablet && !horizontalScreen)) {
     return WindowOrientationLock.portrait;
@@ -67,22 +59,17 @@ WindowOrientationLock windowOrientationLock({
   return WindowOrientationLock.free;
 }
 
-/// The check that used to widen the mask to every orientation.
+/// The mask once an unfold has had time to settle.
 ///
-/// It stays landscape while the phone is held upright. A four-way mask here
-/// lets UIKit follow portrait gravity and rotate the inner display 90
-/// degrees. Portrait is only for a phone the user has actually turned.
+/// A book fold stays landscape while the device is held upright. It does not
+/// widen to every orientation: that mask follows portrait gravity and rotates
+/// the open display 90 degrees. Anything that is not a book fold is free.
 WindowOrientationLock orientationAfterUnfoldSettles({
-  required double width,
-  required double height,
+  required bool bookFold,
   required DeviceGravity gravity,
 }) {
-  if (duoDisplay(width: width, height: height) != DuoDisplay.inner) {
-    return WindowOrientationLock.free;
-  }
-  if (gravity == DeviceGravity.turned) {
-    return WindowOrientationLock.portrait;
-  }
+  if (!bookFold) return WindowOrientationLock.free;
+  if (gravity == DeviceGravity.turned) return WindowOrientationLock.portrait;
   return WindowOrientationLock.landscape;
 }
 

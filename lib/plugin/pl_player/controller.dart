@@ -624,11 +624,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     final isFullScreen = this.isFullScreen.value;
     // The book-fold hold is portrait gravity on a landscape screen. The
     // player's sensor would lock that to portrait and turn the UI 90 degrees.
-    // [WindowOrientationObserver] applies the inner-display mapping instead.
+    // [noteBookFoldGravity] maps that hold instead.
     final window = DeviceUtils.size;
     if (!isFullScreen &&
-        duoDisplay(width: window.width, height: window.height) ==
-            DuoDisplay.inner) {
+        bookFoldSession.appliesTo(shortestSide: window.shortestSide)) {
       return;
     }
     if (checkIsAutoRotate &&
@@ -1510,22 +1509,19 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     _unfoldLandscapeRetry = null;
   }
 
-  static void noteDuoGravity(DeviceOrientation orientation) {
+  static void noteBookFoldGravity(DeviceOrientation orientation) {
     final next = deviceGravityFrom(orientation);
     final until = _suppressSensorOrientationUntil;
     if (until != null && DateTime.now().isBefore(until)) {
       // A landscape blip while the cover is opening is not the user turning
-      // the phone. Portrait gravity is the book hold and can be recorded.
+      // the device. Portrait gravity is the book hold and can be recorded.
       if (next != DeviceGravity.turned) _duoGravity = next;
       return;
     }
     if (next == _duoGravity) return;
     _duoGravity = next;
     final size = DeviceUtils.size;
-    if (duoDisplay(width: size.width, height: size.height) !=
-        DuoDisplay.inner) {
-      return;
-    }
+    if (!bookFoldSession.appliesTo(shortestSide: size.shortestSide)) return;
     final player = _instance;
     if (shouldDeferWindowOrientation(
       isFullScreen: player?.isFullScreen.value ?? false,
@@ -1538,22 +1534,18 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         horizontalScreen: Pref.horizontalScreen,
         isTablet: true,
         enteringTablet: false,
-        width: size.width,
-        height: size.height,
         gravity: _duoGravity,
+        bookFold: true,
       ),
     );
   }
 
-  /// If the inner window is still portrait once the display change has
-  /// settled, ask for landscape again. A turned phone is the one case that
-  /// goes to portrait. The mask is never opened to every orientation.
+  /// If the open book is still portrait once the display change has settled,
+  /// ask for landscape again. A turned device is the one case that goes to
+  /// portrait. The mask is never opened to every orientation.
   static void _retryLandscapeIfStillPortrait() {
+    if (!bookFoldSession.latched) return;
     final size = DeviceUtils.size;
-    if (duoDisplay(width: size.width, height: size.height) !=
-        DuoDisplay.inner) {
-      return;
-    }
     if (size.height >= size.width) reassertLandscape();
   }
 
@@ -1566,14 +1558,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       _retryLandscapeIfStillPortrait();
       _unfoldLandscapeRetry = Timer(const Duration(milliseconds: 500), () {
         _unfoldLandscapeRetry = null;
+        if (!bookFoldSession.latched) return;
         final size = DeviceUtils.size;
-        if (duoDisplay(width: size.width, height: size.height) !=
-            DuoDisplay.inner) {
-          return;
-        }
         final lock = orientationAfterUnfoldSettles(
-          width: size.width,
-          height: size.height,
+          bookFold: true,
           gravity: _duoGravity,
         );
         if (lock == WindowOrientationLock.portrait) {
@@ -1588,8 +1576,10 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   static Future<void>? _applyOrientationLock(WindowOrientationLock lock) {
     if (lock == WindowOrientationLock.portrait) {
       _cancelUnfoldLandscapeRetry();
-      final size = DeviceUtils.size;
-      if (duoDisplay(width: size.width, height: size.height) != null) {
+      // Flutter skips a second geometry request when the mask is unchanged.
+      // The book fold is the case that needs the request repeated. A phone
+      // portrait lock is the system chrome call alone.
+      if (bookFoldSession.latched) {
         unawaited(DuoGeometry.requestPortrait());
       }
       return portraitUpMode();
@@ -1604,15 +1594,14 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   /// Applies portrait lock or free rotation from the current window.
   ///
   /// Phone-sized windows stay portrait unless「横屏适配」was turned on.
-  /// Unfolding asks for landscape only, because the cover opens into a
-  /// wider-than-tall inner display. An already-open tablet keeps every
-  /// orientation, so it can be turned to portrait. Exiting fullscreen calls
-  /// this while [isFullScreen] is still true. [wasTablet] is the observer's
-  /// previous breakpoint.
+  /// A book fold asks for landscape only, and keeps asking while the window
+  /// is still portrait. Another tablet keeps every orientation when the
+  /// switch is on, so it can be turned. Exiting fullscreen calls this while
+  /// [isFullScreen] is still true. [wasTablet] is the observer's previous
+  /// breakpoint.
   static Future<void>? syncWindowOrientations({
     bool allowDuringFullScreen = false,
     bool? wasTablet,
-    bool duoUnfold = false,
   }) {
     final player = _instance;
     final size = DeviceUtils.size;
@@ -1620,12 +1609,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     if (wasTablet != null) {
       _pendingEnteringTablet = !wasTablet && tablet;
     }
-    final unfoldingDuo =
-        _pendingEnteringTablet &&
-        (duoUnfold ||
-            duoDisplay(width: size.width, height: size.height) ==
-                DuoDisplay.inner);
-    if (unfoldingDuo) {
+    if (tablet && bookFoldSession.hingeFullyOpen) {
+      bookFoldSession.latched = true;
+    }
+    final bookFold = bookFoldSession.appliesTo(shortestSide: size.shortestSide);
+    final unfolding = _pendingEnteringTablet && bookFold;
+    if (unfolding) {
       _suppressSensorOrientationUntil = DateTime.now().add(
         const Duration(milliseconds: 1000),
       );
@@ -1645,12 +1634,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       horizontalScreen: Pref.horizontalScreen,
       isTablet: tablet,
       enteringTablet: enteringTablet,
-      width: size.width,
-      height: size.height,
       gravity: _duoGravity,
-      duoUnfold: unfoldingDuo,
+      bookFold: bookFold,
     );
-    if (unfoldingDuo && lock == WindowOrientationLock.landscape) {
+    if (bookFold &&
+        lock == WindowOrientationLock.landscape &&
+        size.height >= size.width) {
       _scheduleUnfoldLandscapeRetry();
     }
     return _applyOrientationLock(lock);
