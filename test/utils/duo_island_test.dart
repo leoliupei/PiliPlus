@@ -1,4 +1,5 @@
 import 'package:PiliPlus/utils/duo_island.dart';
+import 'package:flutter/animation.dart' show AnimationStatus;
 import 'package:flutter/services.dart' show SystemUiOverlay;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,10 +38,41 @@ void main() {
     );
   });
 
+  test('the island stays up until the video page covers the previous one', () {
+    expect(
+      duoIslandRouteSettled(
+        entering: AnimationStatus.forward,
+        coveredByNext: AnimationStatus.dismissed,
+      ),
+      isFalse,
+    );
+    expect(
+      duoIslandRouteSettled(
+        entering: AnimationStatus.completed,
+        coveredByNext: AnimationStatus.dismissed,
+      ),
+      isTrue,
+    );
+    expect(
+      duoIslandRouteSettled(
+        entering: AnimationStatus.completed,
+        coveredByNext: AnimationStatus.reverse,
+      ),
+      isFalse,
+    );
+    expect(
+      duoIslandRouteSettled(
+        entering: null,
+        coveredByNext: null,
+      ),
+      isTrue,
+    );
+  });
+
   test('a video page pushed on another one keeps the island collapsed', () {
-    final depth = DuoIslandDepth();
-    depth.enter();
-    depth.enter();
+    final depth = DuoIslandDepth()
+      ..enter()
+      ..enter();
     expect(depth.collapsed, isTrue);
     depth.leave();
     expect(depth.collapsed, isTrue);

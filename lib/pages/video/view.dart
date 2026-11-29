@@ -126,6 +126,9 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   bool isShowing = true;
   bool _duoIslandHeld = false;
+  bool _keepIslandCollapsed = true;
+  Animation<double>? _duoEntering;
+  Animation<double>? _duoCovered;
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -156,7 +159,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     _setPlayCallBack();
 
-    _holdDuoIsland();
     if (videoDetailController.removeSafeArea) {
       hideSystemBar();
     }
@@ -355,6 +357,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       }
     }
 
+    _keepIslandCollapsed = false;
+    _unbindDuoRoute();
     _releaseDuoIsland();
     if (!videoDetailController.removeSafeArea) {
       showSystemBar();
@@ -379,6 +383,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didPushNext() {
     super.didPushNext();
     isShowing = false;
+    _keepIslandCollapsed = false;
     _releaseDuoIsland();
 
     removeObserverMobile(this);
@@ -413,7 +418,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
-    _holdDuoIsland();
+    _keepIslandCollapsed = true;
+    _applyDuoIsland();
 
     addObserverMobile(this);
 
@@ -459,6 +465,55 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
   }
 
+  @override
+  void didPop() {
+    _keepIslandCollapsed = false;
+    _releaseDuoIsland();
+    super.didPop();
+  }
+
+  void _bindDuoRoute() {
+    final route = ModalRoute.of(context);
+    final entering = route?.animation;
+    final covered = route?.secondaryAnimation;
+    if (identical(entering, _duoEntering) && identical(covered, _duoCovered)) {
+      return;
+    }
+    _unbindDuoRoute();
+    _duoEntering = entering;
+    _duoCovered = covered;
+    _duoEntering?.addStatusListener(_onDuoRouteStatus);
+    _duoCovered?.addStatusListener(_onDuoRouteStatus);
+  }
+
+  void _unbindDuoRoute() {
+    _duoEntering?.removeStatusListener(_onDuoRouteStatus);
+    _duoCovered?.removeStatusListener(_onDuoRouteStatus);
+    _duoEntering = null;
+    _duoCovered = null;
+  }
+
+  void _onDuoRouteStatus(AnimationStatus _) {
+    if (_keepIslandCollapsed) _applyDuoIsland();
+  }
+
+  /// The bar is one window setting. Apply it only after this page has
+  /// finished covering the one below, and put it back as soon as this page
+  /// starts to leave.
+  void _applyDuoIsland() {
+    if (!_keepIslandCollapsed) {
+      _releaseDuoIsland();
+      return;
+    }
+    if (!duoIslandRouteSettled(
+      entering: _duoEntering?.status,
+      coveredByNext: _duoCovered?.status,
+    )) {
+      return;
+    }
+    _holdDuoIsland();
+  }
+
   void _holdDuoIsland() {
     if (_duoIslandHeld) return;
     _duoIslandHeld = true;
@@ -492,6 +547,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _bindDuoRoute();
+    if (_keepIslandCollapsed) _applyDuoIsland();
     _syncPadding();
 
     final size = MediaQuery.sizeOf(context);

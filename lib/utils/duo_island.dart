@@ -1,3 +1,4 @@
+import 'package:flutter/animation.dart' show AnimationStatus;
 import 'package:flutter/services.dart' show SystemUiOverlay;
 
 /// What the video page asks iOS to do with the Duo trailing status island.
@@ -38,6 +39,19 @@ double videoPageTopInset({
 }) {
   if (islandCollapsed && viewPaddingTop > kNormalTopInset) return 0.0;
   return viewPaddingTop;
+}
+
+/// The vertical bar is a window setting. Collapsing it while the push
+/// animation is still running also widens the page underneath, so the home
+/// page jumps to full width. Wait until this route has finished entering
+/// and nothing else covers it.
+bool duoIslandRouteSettled({
+  required AnimationStatus? entering,
+  required AnimationStatus? coveredByNext,
+}) {
+  final entered = entering == null || entering == .completed;
+  final uncovered = coveredByNext == null || coveredByNext == .dismissed;
+  return entered && uncovered;
 }
 
 /// Video pages can sit on top of each other. The island stays collapsed
