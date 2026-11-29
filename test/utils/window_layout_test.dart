@@ -76,6 +76,43 @@ void main() {
     );
   });
 
+  test('inner landscape gives the related column a share of the live width', () {
+    const width = kIphoneDuoInnerLongestSide;
+    const height = kIphoneDuoInnerShortestSide;
+    final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
+    final side = width - player;
+    // The old 50–70% player left this column on the 280pt floor (~285).
+    expect(side, greaterThan(360));
+    expect(side, closeTo(width * kLandscapeRelatedColumnShare, 0.01));
+    expect(side, lessThanOrEqualTo(kLandscapeRelatedColumnMax));
+    expect(player + side, width);
+  });
+
+  test('a wider tablet keeps the related column inside the existing cap', () {
+    const width = 1366.0;
+    const height = 1024.0;
+    final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
+    expect(width - player, kLandscapeRelatedColumnMax);
+    expect(player, greaterThan(width / 2));
+  });
+
+  test('a short phone landscape does not shrink an already wide side column', () {
+    const width = 844.0;
+    const height = 390.0;
+    final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
+    final side = width - player;
+    expect(side, closeTo(422, 0.5));
+    expect(side, lessThanOrEqualTo(kLandscapeRelatedColumnMax));
+  });
+
+  test('a narrow window keeps the player ratio and adds no side gutter', () {
+    const width = 500.0;
+    const height = 300.0;
+    final player = landscapeVideoPlayerWidth(maxWidth: width, maxHeight: height);
+    expect(player, closeTo(width * (height / width * 1.08), 0.01));
+    expect(player, lessThan(width));
+  });
+
   test('Duo columns follow the display and its orientation', () {
     const cardWidth = 240.0;
     const spacing = 8.0;

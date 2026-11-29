@@ -1,3 +1,5 @@
+import 'dart:math' show max, min;
+
 /// Logical shortest side used by the existing pad layout.
 ///
 /// Keep this aligned with [DeviceUtils.isTablet] and the `isTablet` getter
@@ -62,6 +64,49 @@ int? duoGridColumns({required double width, required double height}) {
     DuoDisplay.inner => portrait ? 3 : 4,
     null => null,
   };
+}
+
+/// Widest the landscape video page lets the related-video column grow.
+///
+/// The tab row is laid out for at most this: three 96pt tabs plus the
+/// danmaku button and icon. Wider than this, the player should keep the rest.
+const double kLandscapeRelatedColumnMax = 425;
+
+/// Narrowest that column may be once the window is wide enough for the band.
+/// The old split stopped here, which is what left Duo inner landscape at
+/// about 285pt.
+const double kLandscapeRelatedColumnMin = 280;
+
+/// Share of the live window for that column when the player ratio would
+/// leave it on [kLandscapeRelatedColumnMin]. 0.42 of the inner landscape
+/// (~951pt) is about 400pt, which fits the tab row. Larger tablets stay
+/// under [kLandscapeRelatedColumnMax].
+const double kLandscapeRelatedColumnShare = 0.42;
+
+/// Width of the player column in the landscape video split.
+///
+/// The related-video column is the remainder. It used to be whatever was
+/// left after a 50–70% player, then clamped to 280–425pt. Inner landscape
+/// (~951×669) hits the 70% player cap, so the remainder sits on that 280pt
+/// floor and the tabs, titles, and trailing controls are squeezed together.
+/// There is no extra trailing gutter: player width plus this column is the
+/// window width.
+double landscapeVideoPlayerWidth({
+  required double maxWidth,
+  required double maxHeight,
+}) {
+  if (maxWidth <= 0) return 0;
+  final ratio = maxHeight <= 0 ? 0.6 : maxHeight / maxWidth * 1.08;
+  final clampedRatio = ratio < 0.5 ? 0.5 : (ratio > 0.7 ? 0.7 : ratio);
+  final player = clampedRatio * maxWidth;
+  if (maxWidth < 560) return player;
+  final fromRatio = maxWidth - player;
+  final preferred = max(fromRatio, maxWidth * kLandscapeRelatedColumnShare);
+  final cap = min(kLandscapeRelatedColumnMax, maxWidth / 2);
+  final sidebar = preferred < kLandscapeRelatedColumnMin
+      ? min(kLandscapeRelatedColumnMin, cap)
+      : min(preferred, cap);
+  return maxWidth - sidebar;
 }
 
 /// Column count for a max-extent grid.
